@@ -99,6 +99,7 @@ def _make_report(run_at: datetime, git_commit: str | None) -> EvaluationReport:
                     delivered_chunk_ids=("chunk-1",),
                     first_hit_rank=1,
                     stale_chunk_ids=(),
+                    expected_chunk_ids=("chunk-1",),
                 ),
                 target_version=PatchVersion.parse("0.1.0"),
             ),

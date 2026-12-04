@@ -69,7 +69,7 @@ changes the ids, and the dataset has to follow.
 delivers (`final_top_k`, today 5): retrieval cannot return more, so a larger `K` would repeat the last
 column while looking like a wider measurement, and the run is refused instead.
 
-`Hit@K` and `MRR` are computed over the **answerable** cases. The stale guard has its own denominator,
+`Hit@K`, `Recall@K` and `MRR` are computed over the **answerable** cases. The stale guard has its own denominator,
 every case the run evaluated, because a chunk that is not valid at the target patch is a D1 failure
 whether or not the case expected an answer. The report carries both denominators (`answerable_cases`
 and `evaluated_cases`, next to the dataset's own `cases`), so a zero is always readable against what
@@ -78,6 +78,7 @@ produced it.
 | Metric | Definition |
 |---|---|
 | `Hit@K` | Share of answerable cases whose first expected chunk appears at rank `K` or better. |
+| `Recall@K` | Mean, over answerable cases, of the share of *all* `expected_chunk_ids` found in the top `K`. A two-chunk case that delivers one of them is a hit for `Hit@K` and `0.5` for `Recall@K`. |
 | `MRR` | Mean of `1 / rank` of the first expected chunk found, over the answerable cases; a case that found nothing contributes `0`. |
 | `stale-retrieval rate` | Share of evaluated cases where any delivered chunk is not valid at the case's target patch. It should be `0`, because the validity filter runs before fusion; it exists as a guard for D1. |
 
@@ -93,6 +94,6 @@ uv run poe2-rag eval --dataset eval/dataset.example.jsonl --k 1,5 --output-dir /
 
 The command prints a compact table and writes a JSON report with the run timestamp, the git commit, the
 dataset path and digest, the config snapshot (model ids and retrieval budgets), the aggregate metrics,
-the per-tag metrics and one record per case (rank of the first hit, delivered ids, stale ids). The
+the per-tag metrics and one record per case (rank of the first hit, expected ids, delivered ids, stale ids). The
 report holds ids only, never chunk text. Evaluation needs no API key: it never builds the Anthropic
 client.

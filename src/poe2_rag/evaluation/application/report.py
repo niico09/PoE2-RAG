@@ -183,6 +183,7 @@ class CaseRecord:
             "tags": list(outcome.tags),
             "patch": str(self.target_version),
             "first_hit_rank": outcome.first_hit_rank,
+            "expected_chunk_ids": list(outcome.expected_chunk_ids),
             "delivered_chunk_ids": list(outcome.delivered_chunk_ids),
             "stale_chunk_ids": list(outcome.stale_chunk_ids),
         }

@@ -222,6 +222,7 @@ def eval_outcome(case_id: str, rank: int | None, tags: tuple[str, ...] = ()) -> 
         tags=tags,
         delivered_chunk_ids=("a", "b"),
         first_hit_rank=rank,
+        expected_chunk_ids=("a",) if rank == 1 else ("b",) if rank == 2 else ("z",),
     )
 
 

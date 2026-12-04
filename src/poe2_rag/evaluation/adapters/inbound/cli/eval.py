@@ -52,6 +52,7 @@ def _table(result: EvaluationRun) -> str:
         ),
         f"Dataset: {report.dataset.path} (sha256 {report.dataset.sha256})",
         _rates(report.metrics),
+        _recalls(report.metrics),
         f"MRR: {report.metrics.mrr:.3f}",
         f"Stale-retrieval rate: {report.metrics.stale_retrieval_rate:.3f}",
     ]
@@ -59,7 +60,7 @@ def _table(result: EvaluationRun) -> str:
         lines.append("By tag:")
         lines.extend(
             f"  {tag}: {metrics.answerable_cases} answerable, {_rates(metrics)}, "
-            f"MRR {metrics.mrr:.3f}, "
+            f"{_recalls(metrics)}, MRR {metrics.mrr:.3f}, "
             f"stale {metrics.stale_retrieval_rate:.3f}"
             for tag, metrics in report.by_tag.items()
         )
@@ -70,3 +71,8 @@ def _table(result: EvaluationRun) -> str:
 def _rates(metrics: Metrics) -> str:
     """Render the Hit@K columns of one table row, in the order the run asked for them."""
     return "  ".join(f"Hit@{k}: {rate:.3f}" for k, rate in metrics.hit_at_k)
+
+
+def _recalls(metrics: Metrics) -> str:
+    """Render the Recall@K columns of one table row, in the same K order as Hit@K."""
+    return "  ".join(f"Recall@{k}: {rate:.3f}" for k, rate in metrics.recall_at_k)

@@ -1,4 +1,4 @@
-"""Retrieval metrics as pure functions: Hit@K, MRR and the stale-retrieval guard (§8, D4).
+"""Retrieval metrics as pure functions: Hit@K, Recall@K, MRR and the stale-retrieval guard (§8, D4).
 
 The input is what one retrieval run produced for one case, already reduced to ids and a rank: no
 chunk, no text and no port. The output is arithmetic over the answerable cases only, because a case
@@ -23,6 +23,8 @@ class CaseOutcome:
     `first_hit_rank` is 1-based and `None` when nothing expected was delivered. `stale_chunk_ids`
     holds the delivered chunks that are not valid at the case's target patch; it is always empty when
     the validity filter ran before fusion, which is exactly what the metric checks (D1).
+    `expected_chunk_ids` is what the dataset says a correct retrieval delivers: Recall@K needs the
+    whole list, not only the first hit, and it is empty exactly when the case is unanswerable.
     """
 
     case_id: str
@@ -31,6 +33,7 @@ class CaseOutcome:
     delivered_chunk_ids: tuple[str, ...]
     first_hit_rank: int | None = None
     stale_chunk_ids: tuple[str, ...] = ()
+    expected_chunk_ids: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.case_id, str) or is_blank(self.case_id):
@@ -40,6 +43,13 @@ class CaseOutcome:
         _require_texts("tags", self.tags)
         _require_texts("delivered_chunk_ids", self.delivered_chunk_ids)
         _require_texts("stale_chunk_ids", self.stale_chunk_ids)
+        _require_texts("expected_chunk_ids", self.expected_chunk_ids)
+        if self.answerable != bool(self.expected_chunk_ids):
+            raise InvalidMetricsError(
+                f"a case is answerable exactly when it expects chunks, got answerable="
+                f"{self.answerable!r} with {len(self.expected_chunk_ids)} expected id(s) "
+                f"for {self.case_id!r}"
+            )
         if not set(self.stale_chunk_ids) <= set(self.delivered_chunk_ids):
             raise InvalidMetricsError(
                 f"stale_chunk_ids must have been delivered, got {self.stale_chunk_ids!r} "
@@ -68,9 +78,11 @@ class CaseOutcome:
 
 @dataclass(frozen=True, slots=True)
 class Metrics:
-    """One metrics table: how many cases were evaluated and the three numbers D4 compares.
+    """One metrics table: how many cases were evaluated and the numbers D4 compares.
 
-    Hit@K and MRR are computed over `answerable_cases`: a case without an expected chunk has no correct
+    Hit@K asks whether the *first* expected chunk arrived; Recall@K asks how much of the expected
+    *set* arrived, so a two-chunk answer that only delivers one chunk scores 1.0 on Hit@K and 0.5 on
+    Recall@K. Hit@K, Recall@K and MRR are computed over `answerable_cases`: a case without an expected chunk has no correct
     answer to find. The stale guard is computed over `evaluated_cases`, every case the run measured,
     because a chunk that is not valid at the target patch is a D1 failure whether or not the case
     expected an answer; an unanswerable case left out of that denominator could deliver a stale chunk
@@ -83,6 +95,7 @@ class Metrics:
     hit_at_k: tuple[tuple[int, float], ...]
     mrr: float
     stale_retrieval_rate: float
+    recall_at_k: tuple[tuple[int, float], ...] = ()
 
     def __post_init__(self) -> None:
         _require_count("answerable_cases", self.answerable_cases)
@@ -92,14 +105,8 @@ class Metrics:
                 f"answerable_cases ({self.answerable_cases}) cannot exceed "
                 f"evaluated_cases ({self.evaluated_cases})"
             )
-        if not isinstance(self.hit_at_k, tuple):
-            raise InvalidMetricsError(f"hit_at_k must be a tuple, got {self.hit_at_k!r}")
-        for entry in self.hit_at_k:
-            if not isinstance(entry, tuple) or len(entry) != 2:
-                raise InvalidMetricsError(f"hit_at_k entries must be (k, rate) pairs, got {entry!r}")
-            k, rate = entry
-            _require_k(k)
-            _require_rate("hit_at_k", rate)
+        _require_rate_table("hit_at_k", self.hit_at_k)
+        _require_rate_table("recall_at_k", self.recall_at_k)
         _require_rate("mrr", self.mrr)
         _require_rate("stale_retrieval_rate", self.stale_retrieval_rate)
 
@@ -109,6 +116,7 @@ class Metrics:
             "answerable_cases": self.answerable_cases,
             "evaluated_cases": self.evaluated_cases,
             "hit_at_k": {str(k): rate for k, rate in self.hit_at_k},
+            "recall_at_k": {str(k): rate for k, rate in self.recall_at_k},
             "mrr": self.mrr,
             "stale_retrieval_rate": self.stale_retrieval_rate,
         }
@@ -123,6 +131,21 @@ def first_hit_rank(
         if chunk_id in expected:
             return rank
     return None
+
+
+def recall_within(
+    delivered_chunk_ids: Sequence[str], expected_chunk_ids: Sequence[str], k: int
+) -> float:
+    """Return the share of `expected_chunk_ids` found in the first `k` delivered chunks.
+
+    An empty expected list has no recall to measure, so it is refused instead of scored as 0 or 1:
+    the caller only asks this of answerable cases.
+    """
+    _require_k(k)
+    expected = set(expected_chunk_ids)
+    if not expected:
+        raise InvalidMetricsError("recall needs at least one expected chunk id")
+    return len(expected.intersection(delivered_chunk_ids[:k])) / len(expected)
 
 
 def require_ks(ks: Sequence[int]) -> tuple[int, ...]:
@@ -158,6 +181,16 @@ def score(outcomes: Sequence[CaseOutcome], ks: Sequence[int]) -> Metrics:
         answerable_cases=len(scored),
         evaluated_cases=len(outcomes),
         hit_at_k=tuple((k, _share(_hits_within(ranks, k), len(scored))) for k in ordered_ks),
+        recall_at_k=tuple(
+            (
+                k,
+                _mean(
+                    recall_within(outcome.delivered_chunk_ids, outcome.expected_chunk_ids, k)
+                    for outcome in scored
+                ),
+            )
+            for k in ordered_ks
+        ),
         mrr=_mean(_reciprocal_rank(rank) for rank in ranks),
         stale_retrieval_rate=_share(
             sum(1 for outcome in outcomes if outcome.stale_chunk_ids), len(outcomes)
@@ -217,6 +250,18 @@ def _require_texts(name: str, values: object) -> None:
     for value in values:
         if not isinstance(value, str) or is_blank(value):
             raise InvalidMetricsError(f"{name} must hold non-blank strings, got {value!r}")
+
+
+def _require_rate_table(name: str, table: object) -> None:
+    """Require a tuple of `(k, rate)` pairs: the shape Hit@K and Recall@K share."""
+    if not isinstance(table, tuple):
+        raise InvalidMetricsError(f"{name} must be a tuple, got {table!r}")
+    for entry in table:
+        if not isinstance(entry, tuple) or len(entry) != 2:
+            raise InvalidMetricsError(f"{name} entries must be (k, rate) pairs, got {entry!r}")
+        k, rate = entry
+        _require_k(k)
+        _require_rate(name, rate)
 
 
 def _require_count(name: str, value: object) -> None:

@@ -90,6 +90,8 @@ def test_eval_writes_a_report_with_a_zero_stale_rate(
     assert aggregate["stale_retrieval_rate"] == 0.0
     assert aggregate["hit_at_k"]["5"] > 0.0, "the example dataset found nothing in the top 5"
     assert set(aggregate["hit_at_k"]) == {"1", "3", "5"}
+    assert set(aggregate["recall_at_k"]) == {"1", "3", "5"}
+    assert aggregate["recall_at_k"]["5"] >= aggregate["recall_at_k"]["1"]
     assert sorted(report["metrics"]["by_tag"]) == ["gems", "lexical", "multi-chunk", "patch-notes"]
 
     assert all(case["stale_chunk_ids"] == [] for case in report["cases"])

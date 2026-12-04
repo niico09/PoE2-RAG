@@ -165,6 +165,7 @@ class RunEvaluation:
                 delivered_chunk_ids=delivered_ids,
                 first_hit_rank=rank,
                 stale_chunk_ids=stale_ids,
+                expected_chunk_ids=case.expected_chunk_ids,
             ),
             retrieval.target_version,
         )
