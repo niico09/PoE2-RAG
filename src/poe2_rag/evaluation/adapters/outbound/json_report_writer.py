@@ -15,7 +15,8 @@ from datetime import UTC
 from pathlib import Path
 
 from poe2_rag.evaluation.application.errors import EvaluationError
-from poe2_rag.evaluation.application.report import COMMIT_ID_PATTERN, EvaluationReport
+from poe2_rag.evaluation.application.ports import PersistableReport
+from poe2_rag.evaluation.application.report import COMMIT_ID_PATTERN
 
 _DIGEST_PREFIX = 8
 """How much of the dataset digest disambiguates two runs inside the same second."""
@@ -28,7 +29,7 @@ class ReportWriteError(EvaluationError):
 class JsonReportWriter:
     """Persist evaluation reports as JSON files under a directory."""
 
-    def write(self, report: EvaluationReport, directory: Path) -> Path:
+    def write(self, report: PersistableReport, directory: Path) -> Path:
         """Write `report` into `directory` and return the file path.
 
         The file name is derived from the report, so it is validated before anything is created: a
@@ -46,7 +47,8 @@ class JsonReportWriter:
         # same second would write the same path and `os.replace` would drop one run silently. The
         # digest prefix makes the name unique per dataset while keeping a re-run idempotent.
         digest = report.dataset.sha256[:_DIGEST_PREFIX]
-        filename = f"{run_at.strftime('%Y%m%dT%H%M%SZ')}-{suffix}-{digest}.json"
+        label = f"-{report.file_label}" if report.file_label else ""
+        filename = f"{run_at.strftime('%Y%m%dT%H%M%SZ')}-{suffix}-{digest}{label}.json"
         final_path = directory / filename
 
         try:

@@ -6,6 +6,13 @@ arithmetic, which is what lets D4 compare two pipeline versions without spending
 
 from poe2_rag.evaluation.domain.errors import InvalidEvalCaseError, InvalidMetricsError
 from poe2_rag.evaluation.domain.eval_case import EvalCase
+from poe2_rag.evaluation.domain.generation_metrics import (
+    AttemptStatus,
+    GenerationMetrics,
+    GenerationOutcome,
+    score_generation,
+    score_generation_by_tag,
+)
 from poe2_rag.evaluation.domain.metrics import (
     CaseOutcome,
     Metrics,
@@ -17,8 +24,11 @@ from poe2_rag.evaluation.domain.metrics import (
 )
 
 __all__ = [
+    "AttemptStatus",
     "CaseOutcome",
     "EvalCase",
+    "GenerationMetrics",
+    "GenerationOutcome",
     "InvalidEvalCaseError",
     "InvalidMetricsError",
     "Metrics",
@@ -27,4 +37,6 @@ __all__ = [
     "require_ks",
     "score",
     "score_by_tag",
+    "score_generation",
+    "score_generation_by_tag",
 ]

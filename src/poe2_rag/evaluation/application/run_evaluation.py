@@ -104,7 +104,7 @@ class RunEvaluation:
             raise EmptyDatasetError(
                 f"{dataset.path} has no evaluation case: there is nothing to measure"
             )
-        self._require_known_chunk_ids(dataset)
+        require_known_chunk_ids(dataset, self._corpus)
         run_at = self._clock.now()
         records = tuple(self._evaluate(case) for case in dataset.cases)
         outcomes = tuple(record.outcome for record in records)
@@ -123,27 +123,6 @@ class RunEvaluation:
         )
         output_dir = request.output_dir or self._default_output_dir
         return EvaluationRun(report, self._writer.write(report, output_dir))
-
-    def _require_known_chunk_ids(self, dataset: EvalDataset) -> None:
-        """Refuse to evaluate a dataset that names ids the corpus does not have (S5).
-
-        The whole set is collected and named at once: a drift is an edited corpus or an edited dataset,
-        and the operator needs the complete list to decide which one moved.
-        """
-        known = {chunk.chunk_id for chunk in self._corpus.all()}
-        missing = sorted(
-            {
-                chunk_id
-                for case in dataset.cases
-                for chunk_id in case.expected_chunk_ids
-                if chunk_id not in known
-            }
-        )
-        if missing:
-            raise DatasetDriftError(
-                f"{dataset.path} names {len(missing)} chunk id(s) the corpus does not have: "
-                + ", ".join(missing)
-            )
 
     def _evaluate(self, case: EvalCase) -> CaseRecord:
         """Run retrieval for one case and reduce its result to ids, a rank and the stale guard."""
@@ -168,4 +147,27 @@ class RunEvaluation:
                 expected_chunk_ids=case.expected_chunk_ids,
             ),
             retrieval.target_version,
+        )
+
+
+def require_known_chunk_ids(dataset: EvalDataset, corpus: CorpusReader) -> None:
+    """Refuse to evaluate a dataset that names ids the corpus does not have (S5).
+
+    The whole set is collected and named at once: a drift is an edited corpus or an edited dataset,
+    and the operator needs the complete list to decide which one moved. Both evaluation modes share
+    this check, so a drifted dataset never spends a token either.
+    """
+    known = {chunk.chunk_id for chunk in corpus.all()}
+    missing = sorted(
+        {
+            chunk_id
+            for case in dataset.cases
+            for chunk_id in case.expected_chunk_ids
+            if chunk_id not in known
+        }
+    )
+    if missing:
+        raise DatasetDriftError(
+            f"{dataset.path} names {len(missing)} chunk id(s) the corpus does not have: "
+            + ", ".join(missing)
         )

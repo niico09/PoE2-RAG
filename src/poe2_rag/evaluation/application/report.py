@@ -218,6 +218,11 @@ class EvaluationReport:
             raise InvalidReportError(f"by_tag must be a mapping, got {self.by_tag!r}")
         object.__setattr__(self, "by_tag", MappingProxyType(dict(self.by_tag)))
 
+    @property
+    def file_label(self) -> str:
+        """No suffix: retrieval reports keep the file names earlier runs already have."""
+        return ""
+
     def as_dict(self) -> dict[str, object]:
         """Render the whole report: the payload the JSON adapter writes, with no chunk text."""
         return {

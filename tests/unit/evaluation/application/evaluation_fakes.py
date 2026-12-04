@@ -17,7 +17,12 @@ from pathlib import Path
 
 from poe2_rag.answering.application import RetrievalResult
 from poe2_rag.answering.domain import RetrievedChunk, StageScores
-from poe2_rag.evaluation.application import EvalDataset, EvaluationReport
+from poe2_rag.evaluation.application import (
+    EvalDataset,
+    EvaluationReport,
+    GenerationReport,
+    PersistableReport,
+)
 from poe2_rag.evaluation.domain import EvalCase
 from poe2_rag.shared.domain import (
     Chunk,
@@ -115,9 +120,14 @@ class FakeReportWriter:
 
     path: Path = Path("data/eval/runs/report.json")
     writes: list[tuple[EvaluationReport, Path]] = field(default_factory=list)
+    generation_writes: list[tuple[GenerationReport, Path]] = field(default_factory=list)
 
-    def write(self, report: EvaluationReport, directory: Path) -> Path:
-        self.writes.append((report, directory))
+    def write(self, report: PersistableReport, directory: Path) -> Path:
+        if isinstance(report, GenerationReport):
+            self.generation_writes.append((report, directory))
+        else:
+            assert isinstance(report, EvaluationReport)
+            self.writes.append((report, directory))
         return self.path
 
 

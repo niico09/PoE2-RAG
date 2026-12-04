@@ -23,9 +23,22 @@ from poe2_rag.evaluation.application import (
     EvaluationReport,
     EvaluationRequest,
     EvaluationRun,
+    GenerationConfig,
+    GenerationEvaluationRequest,
+    GenerationRecord,
+    GenerationReport,
+    GenerationRun,
     RunMetadata,
 )
-from poe2_rag.evaluation.domain import CaseOutcome, score, score_by_tag
+from poe2_rag.evaluation.domain import (
+    AttemptStatus,
+    CaseOutcome,
+    GenerationOutcome,
+    score,
+    score_by_tag,
+    score_generation,
+    score_generation_by_tag,
+)
 from poe2_rag.ingestion.adapters.inbound.cli import (
     IngestSourceRunner,
     ReindexCorpusRunner,
@@ -257,3 +270,57 @@ def make_evaluation_run(
         cases=tuple(CaseRecord(item, PatchVersion(0, 1, 1)) for item in scored),
     )
     return EvaluationRun(report, EVAL_REPORT_PATH)
+
+
+class FakeGenerationRunner:
+    """Records every generation request and returns one scripted run built from real values."""
+
+    def __init__(self) -> None:
+        self.requests: list[GenerationEvaluationRequest] = []
+
+    def execute(self, request: GenerationEvaluationRequest) -> GenerationRun:
+        self.requests.append(request)
+        return make_generation_run()
+
+
+def make_generation_run() -> GenerationRun:
+    """One answered, judged attempt and one failed attempt, both tagged `gems`."""
+    outcomes = (
+        GenerationOutcome(
+            case_id="spark",
+            answerable=True,
+            tags=("gems",),
+            status=AttemptStatus.ANSWERED,
+            cited_chunk_ids=("a",),
+            expected_chunk_ids=("a",),
+            faithful=True,
+            correct=True,
+        ),
+        GenerationOutcome(
+            case_id="pierce",
+            answerable=True,
+            tags=("gems",),
+            status=AttemptStatus.FAILED,
+            expected_chunk_ids=("b",),
+        ),
+    )
+    report = GenerationReport(
+        run=RunMetadata(EVAL_RUN_AT, "6fb9b03"),
+        dataset=DatasetInfo(Path("eval/dataset.jsonl"), "a" * 64, cases=2, answerable=2),
+        config=GenerationConfig(
+            retrieval=ConfigSnapshot(
+                "BAAI/bge-base-en-v1.5", "BAAI/bge-reranker-base", RetrievalSettings(50, 50, 20, 5)
+            ),
+            generator_model="opencode:opencode-go/deepseek-v4.1-flash",
+            judge_model="opencode-go/deepseek-v4.1-flash",
+            passes=1,
+        ),
+        metrics=score_generation(outcomes),
+        by_tag=score_generation_by_tag(outcomes),
+        records=tuple(
+            GenerationRecord(outcome, 1, PatchVersion(0, 1, 1)) for outcome in outcomes
+        ),
+    )
+    return GenerationRun(
+        report, Path("data/eval/runs/20261101T093000Z-6fb9b03-aaaaaaaa-generation.json")
+    )

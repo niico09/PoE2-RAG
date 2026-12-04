@@ -466,6 +466,27 @@ def test_the_evaluation_runner_shares_the_retrieval_half_and_the_corpus(
     assert evaluation is container.evaluation
 
 
+def test_the_generation_evaluation_answers_through_ask_and_judges_with_opencode(
+    config: AppConfig, no_model_load: None
+) -> None:
+    """`eval --generation` measures the same read path `ask` runs; the judge is the OpenCode CLI."""
+    from poe2_rag.answering.adapters.outbound.llm.opencode_language_model import (
+        DEFAULT_MODEL as OPENCODE_DEFAULT_MODEL,
+    )
+    from poe2_rag.bootstrap import GENERATION_ATTEMPT_ERRORS
+
+    container = build(config, language_model=cast(LanguageModel, object()))
+
+    generation = container.generation_evaluation
+
+    assert generation._answerer is container.answer_question
+    assert generation._corpus is container.chunk_repository
+    assert generation._judge is not None
+    assert generation._judge.model == OPENCODE_DEFAULT_MODEL
+    assert generation._attempt_errors == GENERATION_ATTEMPT_ERRORS
+    assert generation is container.generation_evaluation
+
+
 def test_evaluation_needs_no_api_key_and_builds_no_client(
     config: AppConfig, no_model_load: None
 ) -> None:

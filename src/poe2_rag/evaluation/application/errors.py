@@ -29,3 +29,7 @@ class InvalidReportError(EvaluationError):
 
 class DatasetDriftError(EvaluationError):
     """Raised when the dataset names chunk ids the current corpus no longer has (S5)."""
+
+
+class JudgeError(EvaluationError):
+    """Raised when the judge's reply cannot be read as a verdict; the attempt stays unjudged."""

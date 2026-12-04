@@ -7,13 +7,25 @@ from poe2_rag.evaluation.application.errors import (
     InvalidDatasetError,
     InvalidEvaluationRequestError,
     InvalidReportError,
+    JudgeError,
+)
+from poe2_rag.evaluation.application.generation_report import (
+    GenerationConfig,
+    GenerationRecord,
+    GenerationReport,
+    GenerationRun,
 )
 from poe2_rag.evaluation.application.ports import (
+    AnswerJudge,
     Clock,
     ContextRetriever,
     CorpusReader,
     EvalDatasetReader,
     EvaluationReportWriter,
+    JudgeRequest,
+    JudgeVerdict,
+    PersistableReport,
+    QuestionAnswerer,
 )
 from poe2_rag.evaluation.application.report import (
     REPORT_SCHEMA_VERSION,
@@ -25,12 +37,20 @@ from poe2_rag.evaluation.application.report import (
     EvaluationRun,
     RunMetadata,
 )
-from poe2_rag.evaluation.application.request import DEFAULT_KS, EvaluationRequest
+from poe2_rag.evaluation.application.request import (
+    DEFAULT_KS,
+    EvaluationRequest,
+    GenerationEvaluationRequest,
+)
 from poe2_rag.evaluation.application.run_evaluation import RunEvaluation
+from poe2_rag.evaluation.application.run_generation_evaluation import (
+    RunGenerationEvaluation,
+)
 
 __all__ = [
     "DEFAULT_KS",
     "REPORT_SCHEMA_VERSION",
+    "AnswerJudge",
     "CaseRecord",
     "Clock",
     "ConfigSnapshot",
@@ -46,9 +66,20 @@ __all__ = [
     "EvaluationReportWriter",
     "EvaluationRequest",
     "EvaluationRun",
+    "GenerationConfig",
+    "GenerationEvaluationRequest",
+    "GenerationRecord",
+    "GenerationReport",
+    "GenerationRun",
     "InvalidDatasetError",
     "InvalidEvaluationRequestError",
     "InvalidReportError",
+    "JudgeError",
+    "JudgeRequest",
+    "JudgeVerdict",
+    "PersistableReport",
+    "QuestionAnswerer",
     "RunEvaluation",
+    "RunGenerationEvaluation",
     "RunMetadata",
 ]

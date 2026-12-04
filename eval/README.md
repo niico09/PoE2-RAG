@@ -97,3 +97,44 @@ dataset path and digest, the config snapshot (model ids and retrieval budgets), 
 the per-tag metrics and one record per case (rank of the first hit, expected ids, delivered ids, stale ids). The
 report holds ids only, never chunk text. Evaluation needs no API key: it never builds the Anthropic
 client.
+
+## Generation evaluation
+
+`eval --generation` runs the whole read path (`AnswerQuestion`: retrieval, generation and citation
+validation) for every case and grades the answers. It is a local, opt-in mode: it calls the configured
+LLM provider (OpenCode by default, ADR-0007), so the default test suite and CI never run it.
+
+```bash
+uv run poe2-rag eval --generation --limit 5              # short run: first 5 cases, one pass
+uv run poe2-rag eval --generation --passes 3             # every case three times
+```
+
+Generation is not deterministic (ADR-0005), so `--passes N` answers every case `N` times and every
+attempt is scored on its own. Each attempt ends in one of three states:
+
+- `answered`: the answer carries at least one validated citation;
+- `abstained`: the answer carries no citation, which is the correct behaviour for an unanswerable case;
+- `failed`: generation raised an operational error (timeout, no JSON, a citation to an undelivered
+  chunk). The failure is recorded with its error type and the run continues.
+
+The deterministic rates come first and need no judge:
+
+| Metric | Denominator | Meaning |
+| --- | --- | --- |
+| `answered_rate` | every attempt | Share of attempts that produced a cited answer. |
+| `failure_rate` | every attempt | Share of attempts that raised an operational error. |
+| `abstention_on_unanswerable` | non-failed attempts at unanswerable cases | Share that correctly abstained. |
+| `false_abstention_rate` | non-failed attempts at answerable cases | Share that abstained although the corpus answers. |
+| `expected_citation_rate` | answered attempts at answerable cases | Share citing at least one expected chunk. |
+| `stale_citation_rate` | answered attempts | Share citing a chunk that is not valid at the target patch. |
+
+The judge is a complement, labelled with its model in the report. It is the OpenCode CLI with its default
+model, run as an isolated agent with no tools, and it reads the question, the reference
+`expected_answer`, the answer and the delivered chunks. It returns `faithful` (every claim is supported by
+the sources) and `correct` (the answer agrees with the reference). `correct` is only recorded when the case
+has an `expected_answer`. A judge reply that is not a verdict leaves the attempt unjudged; it is never
+counted as a "no". A rate whose denominator is empty prints `n/a` and is `null` in the JSON.
+
+The report is written next to the retrieval reports with a `-generation.json` suffix. Unlike the
+retrieval report it stores the generated answer of every attempt, so two pipeline versions can be
+compared answer by answer. It still holds no chunk text, only chunk ids.

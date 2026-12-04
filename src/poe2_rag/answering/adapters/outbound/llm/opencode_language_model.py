@@ -276,8 +276,91 @@ class OpenCodeLanguageModel:
         return argv, env
 
 
-def _agent_configuration() -> dict[str, Any]:
+COMPLETION_AGENT_NAME = "poe2-complete"
+
+
+class OpenCodeCompletion:
+    """Plain text completion through the same isolated, no-tool `opencode run` as the answer agent.
+
+    It exists for callers that need a model but not the answer contract, such as the evaluation
+    judge: the system prompt is the caller's, the output is the last text event, and nothing is
+    parsed as an answer. The isolation (private config root, restricted environment, no tools, one
+    step, hard timeout) is the one `OpenCodeLanguageModel` uses, and an empty output is retried once.
+    """
+
+    __slots__ = ("_attempts", "_model", "_runner", "_timeout")
+
+    def __init__(
+        self,
+        model: str = DEFAULT_MODEL,
+        *,
+        timeout: float = DEFAULT_TIMEOUT,
+        attempts: int = DEFAULT_ATTEMPTS,
+        runner: ProcessRunner | None = None,
+    ) -> None:
+        # The answer adapter owns the validation of these three values; reusing it keeps one rule.
+        checked = OpenCodeLanguageModel(model, timeout=timeout, attempts=attempts, runner=runner)
+        self._model = checked.model
+        self._timeout = float(timeout)
+        self._attempts = attempts
+        self._runner = runner if runner is not None else SubprocessRunner()
+
+    @property
+    def model(self) -> str:
+        """The model this adapter completes with."""
+        return self._model
+
+    def complete(self, system: str, prompt: str) -> str:
+        """Return the model's reply to `prompt` under the `system` instructions."""
+        if is_blank(system) or is_blank(prompt):
+            raise LanguageModelConfigurationError("system and prompt must be non-blank strings")
+        last_error: LanguageModelEmptyResponseError | None = None
+        for _attempt in range(self._attempts):
+            try:
+                return self._complete_once(system, prompt)
+            except LanguageModelEmptyResponseError as exc:
+                last_error = exc
+        raise LanguageModelEmptyResponseError(
+            f"{last_error}; failed after {_attempt_phrase(self._attempts)}"
+        ) from last_error
+
+    def _complete_once(self, system: str, prompt: str) -> str:
+        with _isolated_config_directory() as config_directory:
+            env = _child_environment(
+                _agent_configuration(COMPLETION_AGENT_NAME, system), config_directory
+            )
+            argv = [
+                "opencode",
+                "run",
+                "--standalone",
+                "--format",
+                "json",
+                "-m",
+                self._model,
+                "--agent",
+                COMPLETION_AGENT_NAME,
+                prompt,
+            ]
+            result = self._runner.run(argv, env=env, timeout=self._timeout)
+        if result.returncode != 0:
+            stderr = (result.stderr or "").strip()
+            message = f"opencode returned exit code {result.returncode}"
+            if stderr:
+                message = f"{message}: {_truncate(stderr, 200)}"
+            raise LanguageModelResponseError(message)
+        text = _text_from_events(result.stdout or "")
+        if text is None or is_blank(text):
+            raise LanguageModelEmptyResponseError("opencode produced no text event")
+        return text
+
+
+def _agent_configuration(
+    name: str = AGENT_NAME, prompt: str = _SYSTEM_PROMPT
+) -> dict[str, Any]:
     """Return the config injected through `OPENCODE_CONFIG_CONTENT`: one no-tool agent, nothing else.
+
+    `name` and `prompt` default to the answer agent; `OpenCodeCompletion` passes its own so a judge
+    run gets the same isolation with a different system prompt.
 
     `mcp: {}` and `instructions: []` are the second isolation layer described in ADR-0007 §7; both are
     additive, so they only decline to add. `plugins` is deliberately absent: its only disabling form,
@@ -285,14 +368,14 @@ def _agent_configuration() -> dict[str, Any]:
     then fails with `Agent not found`.
     """
     return {
-        "default_agent": AGENT_NAME,
+        "default_agent": name,
         "mcp": {},
         "instructions": [],
         "agent": {
-            AGENT_NAME: {
+            name: {
                 "mode": "primary",
                 "description": "minimal answer agent",
-                "prompt": _SYSTEM_PROMPT,
+                "prompt": prompt,
                 "tools": {"*": False},
                 "steps": 1,
             }

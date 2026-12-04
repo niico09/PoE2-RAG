@@ -38,9 +38,11 @@ from poe2_rag.answering.adapters.outbound.llm.errors import (
 )
 from poe2_rag.answering.adapters.outbound.llm.opencode_language_model import (
     AGENT_NAME,
+    COMPLETION_AGENT_NAME,
     DEFAULT_MODEL,
     DEFAULT_TIMEOUT,
     LanguageModelEmptyResponseError,
+    OpenCodeCompletion,
     OpenCodeLanguageModel,
     SubprocessRunner,
     _build_prompt,
@@ -953,3 +955,51 @@ def test_a_cleanup_warning_never_replaces_the_runs_own_failure(
         warnings.simplefilter("error")
         with pytest.raises(LanguageModelTimeoutError):
             generate(runner)
+
+
+# --- OpenCodeCompletion: the judge's text completion over the same isolated run ---
+
+
+def test_completion_runs_its_own_no_tool_agent_with_the_caller_system_prompt() -> None:
+    runner = FakeRunner(stdout=jsonl(text_event('{"faithful": true}')))
+    completion = OpenCodeCompletion(timeout=30, runner=runner)
+
+    reply = completion.complete("grade it", "the prompt")
+
+    assert reply == '{"faithful": true}'
+    assert completion.model == DEFAULT_MODEL
+    call = runner.calls[0]
+    assert call.argv[-3:] == ["--agent", COMPLETION_AGENT_NAME, "the prompt"]
+    assert call.timeout == 30
+    config = json.loads(call.env["OPENCODE_CONFIG_CONTENT"])
+    agent = config["agent"][COMPLETION_AGENT_NAME]
+    assert agent["prompt"] == "grade it"
+    assert agent["tools"] == {"*": False}
+    assert config["mcp"] == {}
+    assert "ANTHROPIC_API_KEY" not in call.env
+
+
+def test_completion_retries_an_empty_reply_once_then_fails() -> None:
+    runner = FakeRunner(stdout="")
+    completion = OpenCodeCompletion(runner=runner)
+
+    with pytest.raises(LanguageModelEmptyResponseError, match="2 attempts"):
+        completion.complete("grade it", "the prompt")
+    assert len(runner.calls) == 2
+
+
+def test_completion_reports_a_non_zero_exit_without_retrying() -> None:
+    runner = FakeRunner(returncode=1, stderr="boom")
+    completion = OpenCodeCompletion(runner=runner)
+
+    with pytest.raises(LanguageModelResponseError, match="exit code 1: boom"):
+        completion.complete("grade it", "the prompt")
+    assert len(runner.calls) == 1
+
+
+@pytest.mark.parametrize(("system", "prompt"), [("", "p"), ("s", "  ")])
+def test_completion_rejects_a_blank_prompt(system: str, prompt: str) -> None:
+    runner = FakeRunner()
+    with pytest.raises(LanguageModelConfigurationError):
+        OpenCodeCompletion(runner=runner).complete(system, prompt)
+    assert runner.calls == []

@@ -35,3 +35,30 @@ class EvaluationRequest:
         except InvalidMetricsError as exc:
             raise InvalidEvaluationRequestError(str(exc)) from exc
         object.__setattr__(self, "ks", ordered)
+
+
+@dataclass(frozen=True, slots=True)
+class GenerationEvaluationRequest:
+    """The arguments of one generation run.
+
+    `passes` answers every case that many times, because generation is not deterministic
+    (ADR-0005). `limit` keeps only the first N cases of the dataset, for a short, cheap run.
+    """
+
+    dataset: Path | None = None
+    passes: int = 1
+    limit: int | None = None
+    output_dir: Path | None = None
+
+    def __post_init__(self) -> None:
+        for name in ("dataset", "output_dir"):
+            value = getattr(self, name)
+            if value is not None and not isinstance(value, Path):
+                raise InvalidEvaluationRequestError(f"{name} must be a Path or None, got {value!r}")
+        for name, value, floor in (("passes", self.passes, 1), ("limit", self.limit, 1)):
+            if name == "limit" and value is None:
+                continue
+            if isinstance(value, bool) or not isinstance(value, int) or value < floor:
+                raise InvalidEvaluationRequestError(
+                    f"{name} must be an integer >= {floor}, got {value!r}"
+                )

@@ -43,6 +43,7 @@ from poe2_rag.answering.adapters.outbound.llm.errors import (
     LanguageModelRuntimeError,
 )
 from poe2_rag.answering.adapters.outbound.llm.opencode_language_model import (
+    OpenCodeCompletion,
     OpenCodeLanguageModel,
 )
 from poe2_rag.answering.adapters.outbound.rerank.cross_encoder_reranker import (
@@ -57,7 +58,7 @@ from poe2_rag.answering.application import (
     RetrievalSettings,
     RetrieveContext,
 )
-from poe2_rag.answering.domain.errors import InvalidQueryError
+from poe2_rag.answering.domain.errors import InvalidCitationError, InvalidQueryError
 from poe2_rag.config import (
     API_KEY_VARIABLE,
     AppConfig,
@@ -70,11 +71,13 @@ from poe2_rag.evaluation.adapters.outbound.json_report_writer import JsonReportW
 from poe2_rag.evaluation.adapters.outbound.jsonl_dataset_reader import (
     JsonlDatasetReader,
 )
+from poe2_rag.evaluation.adapters.outbound.llm_judge import LlmJudge
 from poe2_rag.evaluation.adapters.outbound.system_clock import SystemClock
 from poe2_rag.evaluation.application import (
     ConfigSnapshot,
     EvaluationError,
     RunEvaluation,
+    RunGenerationEvaluation,
 )
 from poe2_rag.ingestion.adapters.inbound.cli.ingest import IngestSourceRunner
 from poe2_rag.ingestion.adapters.outbound import patch_notes_parser
@@ -202,6 +205,19 @@ disk fault as if it were a model problem. Closing that needs the loader wrapped 
 error first.
 """
 
+GENERATION_ATTEMPT_ERRORS: tuple[type[Exception], ...] = (
+    AnswerQuestionError,
+    InvalidCitationError,
+    LanguageModelError,
+    LanguageModelRuntimeError,
+)
+"""What `eval --generation` records as a failed attempt instead of aborting the run.
+
+These are the failures of one answer: the model timed out, returned no JSON, cited an undelivered
+chunk. A broken index or a missing credential is not here: it would fail every case the same way,
+so it still stops the run with one line, like `ask` does.
+"""
+
 ClientFactory = Callable[[], "Anthropic"]
 """Builds the SDK client on demand, so its import and its credential stay out of every other path."""
 
@@ -257,6 +273,7 @@ class Container:
         "_config",
         "_embedder",
         "_evaluation",
+        "_generation_evaluation",
         "_has_api_key",
         "_http_client_instance",
         "_injected_http_client",
@@ -306,6 +323,7 @@ class Container:
         self._reindex_corpus: ReindexCorpus | None = None
         self._retrieve_context: RetrieveContext | None = None
         self._evaluation: RunEvaluation | None = None
+        self._generation_evaluation: RunGenerationEvaluation | None = None
         self._answer_question: AnswerQuestion | None = None
 
     @property
@@ -542,6 +560,35 @@ class Container:
                 git_commit=current_commit(self._config.project_root),
             )
         return self._evaluation
+
+    @property
+    def generation_evaluation(self) -> RunGenerationEvaluation:
+        """Answer the dataset through the full read path and judge it with OpenCode (ADR-0005, ADR-0007).
+
+        The generator is the configured provider; the judge is always the OpenCode CLI with its
+        default model, so judging never needs an API key. Nothing is built until `eval --generation`
+        asks for it, and the default test suite never does.
+        """
+        if self._generation_evaluation is None:
+            self._generation_evaluation = RunGenerationEvaluation(
+                answerer=self.answer_question,
+                judge=LlmJudge(OpenCodeCompletion(timeout=self._config.llm_timeout)),
+                corpus=self.chunk_repository,
+                reader=JsonlDatasetReader(),
+                writer=JsonReportWriter(),
+                clock=SystemClock(),
+                retrieval_snapshot=ConfigSnapshot(
+                    embedder_model=self._config.embedder_model_id,
+                    reranker_model=self._config.reranker_model_id,
+                    retrieval=DEFAULT_RETRIEVAL_SETTINGS,
+                ),
+                generator_model=f"{self._config.llm_provider}:{self._config.llm_model}",
+                attempt_errors=GENERATION_ATTEMPT_ERRORS,
+                default_dataset_path=self._config.eval_dataset_path,
+                default_output_dir=self._config.eval_runs_dir,
+                git_commit=current_commit(self._config.project_root),
+            )
+        return self._generation_evaluation
 
     @property
     def answer_question(self) -> AnswerQuestion:
