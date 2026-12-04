@@ -9,11 +9,25 @@ metrics (faithfulness, multi-run averaging) are a later feature and nothing in t
 | Path | Purpose |
 |---|---|
 | `eval/dataset.jsonl` | The dataset the command measures by default. **Not committed**: writing it is your job. |
-| `eval/dataset.example.jsonl` | Four cases written against the committed test fixtures. It doubles as the integration dataset. |
+| `eval/dataset.example.jsonl` | The committed golden set: twelve cases written against the committed test fixtures. It doubles as the integration and CI dataset. |
 | `data/eval/runs/` | Where the JSON reports land. Gitignored: a report is a local artifact. |
 
 Override the paths with `--dataset` / `--output-dir`, or with `POE2_RAG_EVAL_DATASET` /
 `POE2_RAG_EVAL_RUNS_DIR`.
+
+## Two dataset layers
+
+The golden set lives in two layers on purpose, because the real corpus cannot be redistributed:
+
+| Layer | File | Committed | What it is for |
+|---|---|---|---|
+| Fixture golden set | `eval/dataset.example.jsonl` | yes | Twelve cases (ten answerable, two unanswerable) over the twelve chunks the committed fixtures produce: the Spark and Pierce gem pages and the 0.1.1 patch-notes snapshot. It is small, deterministic and needs no scraped content, so CI and anyone cloning the repository can run it. |
+| Local golden set | `eval/dataset.jsonl` | no | The realistic dataset, written against the local corpus built by `ingest` (patch notes and poe2db pages). Its chunk ids name CC BY-NC-SA content that the repository does not redistribute ([ADR-0002](../docs/adr/0002-fuentes-de-datos-mvp.md)), so it stays on the machine that holds the corpus, like the corpus itself. |
+
+Both layers use the same format and the same commands. Every case should carry an `expected_answer`, because the
+generation evaluation scores answers against it. Tags group the report: `gems`, `patch-notes`, `lexical`
+(exact names and numbers, where BM25 matters), `multi-chunk` (the answer needs more than one chunk),
+`unanswerable` and, for the generation evaluation, `injection`.
 
 ## The format
 
