@@ -221,7 +221,7 @@ def _build_chunk(path: Path, index: int, entry: object) -> Chunk:
             raise ValueError(f"'tags' must be an array of strings, got {tags!r}")
         modifiers = entry["modifiers"]
         if not isinstance(modifiers, list):
-            raise ValueError(f"'modifiers' must be an array, got {modifiers!r}")
+            raise TypeError(f"'modifiers' must be an array, got {modifiers!r}")
         valid_until = validity["valid_until"]
         return Chunk(
             entity=EntityRef(entity["kind"], entity["slug"], entity["name"]),

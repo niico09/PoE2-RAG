@@ -146,7 +146,7 @@ class ChromaVectorIndex:
     reader configured with a different model fails loud instead of comparing incompatible vectors.
     """
 
-    __slots__ = ("_directory", "_collection_name", "_embedder", "_batch_size", "_client")
+    __slots__ = ("_batch_size", "_client", "_collection_name", "_directory", "_embedder")
 
     def __init__(
         self,
@@ -610,7 +610,7 @@ def _build_chunk(data: object) -> Chunk:
             raise ValueError(f"'tags' must be an array of strings, got {tags!r}")
         modifiers = data["modifiers"]
         if not isinstance(modifiers, list):
-            raise ValueError(f"'modifiers' must be an array, got {modifiers!r}")
+            raise TypeError(f"'modifiers' must be an array, got {modifiers!r}")
         valid_until = validity["valid_until"]
         return Chunk(
             entity=EntityRef(entity["kind"], entity["slug"], entity["name"]),

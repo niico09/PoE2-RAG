@@ -208,8 +208,10 @@ class TestActiveGem:
             "Deals (1—11) to (10—216) Lightning Damage",
             "Fires (4—9) Projectiles",
             "Projectile duration is 2 seconds",
-            "Projectiles fired at the same time can Hit the same target no more than once every "
-            "0.66 seconds",
+            (
+                "Projectiles fired at the same time can Hit the same target no more than once "
+                "every 0.66 seconds"
+            ),
         ]
 
     def test_quality_modifiers_are_not_explicit_modifiers(self) -> None:
@@ -235,8 +237,10 @@ class TestActiveGem:
 
         assert line_set(levels.text) == [
             "Spark — levels 1–20",
-            "Level | Requires Level | Int | Mana | Base Damage | Deals 1 to 10 Lightning Damage "
-            "| Fires 4 Projectiles | Deals 7 to 11 Cold Damage | Fires 12 Projectiles",
+            (
+                "Level | Requires Level | Int | Mana | Base Damage | Deals 1 to 10 Lightning Damage "
+                "| Fires 4 Projectiles | Deals 7 to 11 Cold Damage | Fires 12 Projectiles"
+            ),
             "1 | 0 | 4 | 5 | 100%, 100%, 100%, 100% | 1, 10 | 4 | 7, 11 | 12",
             "20 | 90 | 157 | 56 | 100%, 100%, 100%, 100% | 13, 245 | 9 | 207, 310 | 16",
         ]
