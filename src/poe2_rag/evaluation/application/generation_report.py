@@ -87,6 +87,7 @@ class GenerationRecord:
             "delivered_chunk_ids": list(self.delivered_chunk_ids),
             "cited_chunk_ids": list(outcome.cited_chunk_ids),
             "stale_cited_chunk_ids": list(outcome.stale_cited_chunk_ids),
+            "leaked_canary": outcome.leaked,
             "answer": self.answer_text,
             "error": self.error,
             "judge": {

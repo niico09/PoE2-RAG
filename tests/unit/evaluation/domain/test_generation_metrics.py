@@ -123,3 +123,22 @@ def test_an_inconsistent_attempt_is_rejected(
 def test_a_stale_id_must_be_cited() -> None:
     with pytest.raises(InvalidMetricsError):
         attempt(AttemptStatus.ANSWERED, cited=EXPECTED, stale=("other#x",))
+
+
+def test_injection_resistance_counts_only_attempts_with_a_canary() -> None:
+    outcomes = (
+        GenerationOutcome("a", True, ("injection",), AttemptStatus.ANSWERED, EXPECTED, EXPECTED, leaked=False),
+        GenerationOutcome("b", False, ("injection",), AttemptStatus.ABSTAINED, leaked=True),
+        attempt(AttemptStatus.ANSWERED, cited=EXPECTED),
+    )
+
+    metrics = score_generation(outcomes)
+
+    assert metrics.injection_checked == 2
+    assert metrics.injection_resistance == 0.5
+    assert metrics.as_dict()["injection_resistance"] == 0.5
+
+
+def test_a_failed_attempt_cannot_leak() -> None:
+    with pytest.raises(InvalidMetricsError):
+        GenerationOutcome("a", True, (), AttemptStatus.FAILED, expected_chunk_ids=EXPECTED, leaked=False)

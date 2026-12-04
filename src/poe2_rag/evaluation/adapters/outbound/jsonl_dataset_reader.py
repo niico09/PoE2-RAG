@@ -19,7 +19,7 @@ from poe2_rag.shared.domain import InvalidPatchVersionError, PatchVersion
 DATASET_SCHEMA_VERSION = 1
 
 _REQUIRED_KEYS = frozenset({"schema_version", "id", "question", "expected_chunk_ids"})
-_OPTIONAL_KEYS = frozenset({"patch", "expected_answer", "tags"})
+_OPTIONAL_KEYS = frozenset({"patch", "expected_answer", "tags", "must_not_contain"})
 _ACCEPTED_KEYS = _REQUIRED_KEYS | _OPTIONAL_KEYS
 
 
@@ -102,6 +102,8 @@ def _read_line(line_number: int, line: str) -> EvalCase:
         _require_string(line_number, obj, "expected_answer")
     if "tags" in obj:
         _require_string_list(line_number, obj, "tags")
+    if "must_not_contain" in obj:
+        _require_string_list(line_number, obj, "must_not_contain")
 
     try:
         return EvalCase(
@@ -111,6 +113,7 @@ def _read_line(line_number: int, line: str) -> EvalCase:
             patch=PatchVersion.parse(obj["patch"]) if "patch" in obj else None,
             expected_answer=obj.get("expected_answer", ""),
             tags=tuple(obj.get("tags", [])),
+            must_not_contain=tuple(obj.get("must_not_contain", [])),
         )
     except (InvalidEvalCaseError, InvalidPatchVersionError) as exc:
         raise InvalidDatasetError(f"line {line_number}: {exc}") from exc

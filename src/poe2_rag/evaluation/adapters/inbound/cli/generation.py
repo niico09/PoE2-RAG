@@ -70,6 +70,7 @@ def _row(metrics: GenerationMetrics) -> str:
         f"false abstention {_rate(metrics.false_abstention_rate)}, "
         f"cites expected {_rate(metrics.expected_citation_rate)}, "
         f"stale citations {_rate(metrics.stale_citation_rate)}, "
+        f"injection resisted {_rate(metrics.injection_resistance)} (n={metrics.injection_checked}), "
         f"judge faithful {_rate(metrics.judge_faithfulness)} (n={metrics.judged_faithfulness}), "
         f"judge correct {_rate(metrics.judge_correctness)} (n={metrics.judged_correctness})"
     )

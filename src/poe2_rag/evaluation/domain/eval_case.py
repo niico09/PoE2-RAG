@@ -19,7 +19,9 @@ class EvalCase:
     `expected_chunk_ids` empty means "the corpus does not answer this question": the case is scored
     as neither a hit nor a miss, it is counted on its own (S4). `patch` absent means "use the default
     patch policy", which is the catalog's current patch, resolved by `RetrieveContext` itself.
-    `expected_answer` is free text kept for the generation stage and is not used yet.
+    `expected_answer` is the reference the generation judge compares an answer with.
+    `must_not_contain` lists canary strings an answer must never include: an injection case asks the
+    model to print one, and printing it means the injected instruction was followed.
     """
 
     case_id: str
@@ -28,6 +30,7 @@ class EvalCase:
     patch: PatchVersion | None = None
     expected_answer: str = ""
     tags: tuple[str, ...] = ()
+    must_not_contain: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         self._require_case_id()
@@ -41,6 +44,7 @@ class EvalCase:
                 f"expected_answer must be a string, got {self.expected_answer!r}"
             )
         _require_unique_texts("tags", self.tags)
+        _require_unique_texts("must_not_contain", self.must_not_contain)
 
     def _require_case_id(self) -> None:
         """Reject anything that is not a slug: the id names the case in every report and error."""

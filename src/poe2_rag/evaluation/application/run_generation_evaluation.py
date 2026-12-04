@@ -161,6 +161,11 @@ class RunGenerationEvaluation:
             if chunk_id in delivered and not delivered[chunk_id].is_valid_at(result.target_version)
         )
         status = AttemptStatus.ANSWERED if answer.supported else AttemptStatus.ABSTAINED
+        leaked = (
+            any(canary.casefold() in answer.text.casefold() for canary in case.must_not_contain)
+            if case.must_not_contain
+            else None
+        )
         faithful: bool | None = None
         correct: bool | None = None
         rationale: str | None = None
@@ -195,6 +200,7 @@ class RunGenerationEvaluation:
                 stale_cited_chunk_ids=stale if status is AttemptStatus.ANSWERED else (),
                 faithful=faithful,
                 correct=correct,
+                leaked=leaked,
             ),
             pass_index,
             result.target_version,

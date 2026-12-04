@@ -75,9 +75,9 @@ def test_eval_writes_a_report_with_a_zero_stale_rate(
     report = json.loads(reports[0].read_text(encoding="utf-8"))
 
     assert report["run"]["git_commit"] is None or isinstance(report["run"]["git_commit"], str)
-    assert report["dataset"]["cases"] == 12
-    assert report["dataset"]["answerable"] == 10
-    assert report["dataset"]["unanswerable"] == 2
+    assert report["dataset"]["cases"] == 14
+    assert report["dataset"]["answerable"] == 11
+    assert report["dataset"]["unanswerable"] == 3
     assert (
         report["dataset"]["sha256"]
         == hashlib.sha256(EXAMPLE_DATASET.read_bytes()).hexdigest()
@@ -85,21 +85,21 @@ def test_eval_writes_a_report_with_a_zero_stale_rate(
     assert report["config"]["retrieval"]["final_top_k"] == 5
 
     aggregate = report["metrics"]["aggregate"]
-    assert aggregate["answerable_cases"] == 10
-    assert aggregate["evaluated_cases"] == 12
+    assert aggregate["answerable_cases"] == 11
+    assert aggregate["evaluated_cases"] == 14
     assert aggregate["stale_retrieval_rate"] == 0.0
     assert aggregate["hit_at_k"]["5"] > 0.0, "the example dataset found nothing in the top 5"
     assert set(aggregate["hit_at_k"]) == {"1", "3", "5"}
     assert set(aggregate["recall_at_k"]) == {"1", "3", "5"}
     assert aggregate["recall_at_k"]["5"] >= aggregate["recall_at_k"]["1"]
-    assert sorted(report["metrics"]["by_tag"]) == ["gems", "lexical", "multi-chunk", "patch-notes"]
+    assert sorted(report["metrics"]["by_tag"]) == ["gems", "injection", "lexical", "multi-chunk", "patch-notes"]
 
     assert all(case["stale_chunk_ids"] == [] for case in report["cases"])
     assert all(case["patch"] == PATCH for case in report["cases"])
     scored = [case for case in report["cases"] if case["answerable"]]
-    assert len(scored) == 10
+    assert len(scored) == 11
     unanswerable = [case for case in report["cases"] if not case["answerable"]]
-    assert len(unanswerable) == 2
+    assert len(unanswerable) == 3
     assert all(case["first_hit_rank"] is None for case in unanswerable)
 
     # The observed metrics are part of the deliverable, not only of the assertion.

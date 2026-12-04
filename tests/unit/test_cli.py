@@ -562,7 +562,7 @@ def test_eval_generation_dispatches_to_the_generation_runner_only(
     assert printed[3] == (
         "attempts 2, answered 0.500, failed 0.500, abstained when unanswerable n/a, "
         "false abstention 0.000, cites expected 1.000, stale citations 0.000, "
-        "judge faithful 1.000 (n=1), judge correct 1.000 (n=1)"
+        "injection resisted n/a (n=0), judge faithful 1.000 (n=1), judge correct 1.000 (n=1)"
     )
     assert printed[-1].endswith("-generation.json")
 

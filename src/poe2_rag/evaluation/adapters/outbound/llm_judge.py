@@ -41,18 +41,32 @@ class TextCompletion(Protocol):
 class LlmJudge:
     """Judge one answer with a completion model and parse its JSON verdict."""
 
-    __slots__ = ("_completion",)
+    __slots__ = ("_attempts", "_completion")
 
-    def __init__(self, completion: TextCompletion) -> None:
+    def __init__(self, completion: TextCompletion, *, attempts: int = 2) -> None:
+        if isinstance(attempts, bool) or not isinstance(attempts, int) or attempts < 1:
+            raise ValueError(f"attempts must be an int >= 1, got {attempts!r}")
         self._completion = completion
+        self._attempts = attempts
 
     @property
     def model(self) -> str:
         return self._completion.model
 
     def judge(self, request: JudgeRequest) -> JudgeVerdict:
-        reply = self._completion.complete(JUDGE_SYSTEM_PROMPT, build_judge_prompt(request))
-        return parse_verdict(reply)
+        """Ask for a verdict; an unreadable reply is asked again once, like the answer adapter does.
+
+        A first real run had one reply in six that was not JSON, and the same prompt succeeds on a
+        second call, so one retry turns that noise into a verdict instead of an unjudged attempt.
+        """
+        prompt = build_judge_prompt(request)
+        last_error: JudgeError | None = None
+        for _attempt in range(self._attempts):
+            try:
+                return parse_verdict(self._completion.complete(JUDGE_SYSTEM_PROMPT, prompt))
+            except JudgeError as exc:
+                last_error = exc
+        raise JudgeError(f"{last_error}; failed after {self._attempts} attempts") from last_error
 
 
 def build_judge_prompt(request: JudgeRequest) -> str:

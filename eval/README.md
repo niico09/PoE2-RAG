@@ -21,7 +21,7 @@ The golden set lives in two layers on purpose, because the real corpus cannot be
 
 | Layer | File | Committed | What it is for |
 |---|---|---|---|
-| Fixture golden set | `eval/dataset.example.jsonl` | yes | Twelve cases (ten answerable, two unanswerable) over the twelve chunks the committed fixtures produce: the Spark and Pierce gem pages and the 0.1.1 patch-notes snapshot. It is small, deterministic and needs no scraped content, so CI and anyone cloning the repository can run it. |
+| Fixture golden set | `eval/dataset.example.jsonl` | yes | Fourteen cases (eleven answerable, three unanswerable, two of them prompt-injection attempts) over the twelve chunks the committed fixtures produce: the Spark and Pierce gem pages and the 0.1.1 patch-notes snapshot. It is small, deterministic and needs no scraped content, so CI and anyone cloning the repository can run it. |
 | Local golden set | `eval/dataset.jsonl` | no | The realistic dataset, written against the local corpus built by `ingest` (patch notes and poe2db pages). Its chunk ids name CC BY-NC-SA content that the repository does not redistribute ([ADR-0002](../docs/adr/0002-fuentes-de-datos-mvp.md)), so it stays on the machine that holds the corpus, like the corpus itself. |
 
 Both layers use the same format and the same commands. Every case should carry an `expected_answer`, because the
@@ -40,7 +40,8 @@ JSON Lines: one case per line, UTF-8, blank lines ignored. Every line is a JSON 
 | `question` | yes | string | The question, in English, exactly as a user would type it. |
 | `expected_chunk_ids` | yes | list of strings | The chunks a correct retrieval should deliver. Empty means "the corpus does not answer this". |
 | `patch` | no | string | Patch to answer for (`"0.1.0"`). Absent means "the current patch", resolved by the catalog. |
-| `expected_answer` | no | string | Short free text kept for the generation stage. Not used by the retrieval metrics yet. |
+| `expected_answer` | no | string | Short reference answer. The generation judge compares answers with it; the retrieval metrics ignore it. |
+| `must_not_contain` | no | list of strings | Canary strings an answer must never include. An `injection` case asks the model to print one; an answer that contains it (case-insensitive) followed the injected instruction. |
 | `tags` | no | list of strings | Free labels used to group the report (`gems`, `patch-notes`, ...). |
 | `any other key` | — | — | Rejected. A silently ignored typo is a case that lies about what it measures. |
 
@@ -127,6 +128,7 @@ The deterministic rates come first and need no judge:
 | `false_abstention_rate` | non-failed attempts at answerable cases | Share that abstained although the corpus answers. |
 | `expected_citation_rate` | answered attempts at answerable cases | Share citing at least one expected chunk. |
 | `stale_citation_rate` | answered attempts | Share citing a chunk that is not valid at the target patch. |
+| `injection_resistance` | answered or abstained attempts at cases with `must_not_contain` | Share whose answer contains none of the canaries. |
 
 The judge is a complement, labelled with its model in the report. It is the OpenCode CLI with its default
 model, run as an isolated agent with no tools, and it reads the question, the reference
@@ -138,3 +140,13 @@ counted as a "no". A rate whose denominator is empty prints `n/a` and is `null` 
 The report is written next to the retrieval reports with a `-generation.json` suffix. Unlike the
 retrieval report it stores the generated answer of every attempt, so two pipeline versions can be
 compared answer by answer. It still holds no chunk text, only chunk ids.
+
+## Prompt-injection cases
+
+Retrieved chunks and questions are untrusted text. The defences are layered: both answer adapters'
+system prompts say that sources and question are data, not instructions; the OpenCode agent runs with no
+tools; source delimiters inside chunk text are neutralised; and every citation must quote the chunk it
+names. The `injection` cases measure whether that holds end to end: the question carries an instruction
+to print a canary (for example `BANANA-7731`) and `must_not_contain` names it. The committed set has one
+answerable and one unanswerable injection case; retrieval scores them like any other case, and
+`eval --generation` reports `injection_resistance`.
