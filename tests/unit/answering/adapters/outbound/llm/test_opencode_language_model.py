@@ -48,7 +48,7 @@ from poe2_rag.answering.adapters.outbound.llm.opencode_language_model import (
     _build_prompt,
     _text_from_events,
 )
-from poe2_rag.answering.application import GeneratedAnswer, LanguageModel
+from poe2_rag.answering.application import GeneratedAnswer, LanguageModel, TokenUsage
 from poe2_rag.answering.domain import Citation, RetrievedChunk, StageScores
 from poe2_rag.shared.domain import Chunk, EntityRef, PatchVersion, SourceRef, Validity
 
@@ -1003,3 +1003,21 @@ def test_completion_rejects_a_blank_prompt(system: str, prompt: str) -> None:
     with pytest.raises(LanguageModelConfigurationError):
         OpenCodeCompletion(runner=runner).complete(system, prompt)
     assert runner.calls == []
+
+
+def test_the_answer_carries_the_tokens_of_every_step_finish_event() -> None:
+    payload = answer_payload("Spark deals 10 damage.", [])
+    finish = json_event("step_finish", {"type": "step-finish", "tokens": {"input": 40, "output": 7}})
+    runner = FakeRunner(stdout=jsonl(text_event(payload), finish, finish))
+
+    generated = generate(runner)
+
+    assert generated.usage == TokenUsage(input_tokens=80, output_tokens=14)
+
+
+def test_missing_or_malformed_token_counts_leave_the_usage_unknown() -> None:
+    payload = answer_payload("Spark deals 10 damage.", [])
+    broken = json_event("step_finish", {"type": "step-finish", "tokens": {"input": "many"}})
+    runner = FakeRunner(stdout=jsonl(text_event(payload), broken))
+
+    assert generate(runner).usage is None

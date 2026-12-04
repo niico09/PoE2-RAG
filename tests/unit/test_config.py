@@ -435,3 +435,29 @@ def test_direct_construction_rejects_an_unusable_http_seconds_value(
         AppConfig(**values(**{field: value}))  # type: ignore[arg-type]
 
     assert field in str(raised.value)
+
+
+def test_tracing_is_off_by_default_and_points_at_a_local_phoenix() -> None:
+    """No span leaves the process unless the operator asks for it."""
+    config = resolve()
+
+    assert config.tracing == "off"
+    assert config.traces_dir == PROJECT_ROOT / "data/traces"
+    assert config.otlp_endpoint == "http://localhost:6006/v1/traces"
+
+
+def test_tracing_overrides_are_read_and_resolved() -> None:
+    config = resolve(
+        POE2_RAG_TRACING="otlp",
+        POE2_RAG_TRACES_DIR="spans",
+        POE2_RAG_OTLP_ENDPOINT="http://127.0.0.1:4318/v1/traces",
+    )
+
+    assert config.tracing == "otlp"
+    assert config.traces_dir == PROJECT_ROOT / "spans"
+    assert config.otlp_endpoint == "http://127.0.0.1:4318/v1/traces"
+
+
+def test_an_unknown_tracing_mode_names_the_variable() -> None:
+    with pytest.raises(ConfigurationError, match="POE2_RAG_TRACING"):
+        resolve(POE2_RAG_TRACING="jaeger")

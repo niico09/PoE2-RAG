@@ -13,6 +13,7 @@ dependencies = [
     "sentence-transformers>=6.2.0",
     "torch>=2.15.0",
     "httpx2>=2.16.0",
+    "opentelemetry-sdk>=1.45.2",
 ]
 
 [project.scripts]
@@ -26,6 +27,9 @@ build-backend = "uv_build"
 dev = [
     "pytest>=9.2.0",
 ]
+observability = [
+    "arize-phoenix>=20.3.0",
+]
 
 [[tool.uv.index]]
 name = "pytorch-cpu"
@@ -37,7 +41,8 @@ torch = [{ index = "pytorch-cpu" }]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = ["-ra", "-m", "not integration and not live and not network"]
+# `-p no:phoenix`: the observability group installs a pytest plugin; the suite must not depend on it.
+addopts = ["-ra", "-m", "not integration and not live and not network", "-p", "no:phoenix"]
 markers = [
     "integration: needs the real embedding or reranking model; opt in with '-m integration'",
     "live: exercises real model backends (the Claude API, which costs money and needs ANTHROPIC_API_KEY, or the local opencode CLI); opt in with '-m live'",

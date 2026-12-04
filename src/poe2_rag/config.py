@@ -36,6 +36,9 @@ HTTP_REQUEST_INTERVAL_VARIABLE = "POE2_RAG_HTTP_REQUEST_INTERVAL"
 HTTP_TIMEOUT_VARIABLE = "POE2_RAG_HTTP_TIMEOUT"
 EVAL_DATASET_VARIABLE = "POE2_RAG_EVAL_DATASET"
 EVAL_RUNS_DIR_VARIABLE = "POE2_RAG_EVAL_RUNS_DIR"
+TRACING_VARIABLE = "POE2_RAG_TRACING"
+TRACES_DIR_VARIABLE = "POE2_RAG_TRACES_DIR"
+OTLP_ENDPOINT_VARIABLE = "POE2_RAG_OTLP_ENDPOINT"
 
 API_KEY_VARIABLE = "ANTHROPIC_API_KEY"
 """The one credential, read by the SDK. Configuration only checks that the variable is present."""
@@ -66,6 +69,13 @@ DEFAULT_HTTP_REQUEST_INTERVAL = 1.0
 DEFAULT_HTTP_TIMEOUT = 30.0
 DEFAULT_EVAL_DATASET = Path("eval/dataset.jsonl")
 DEFAULT_EVAL_RUNS_DIR = Path("data/eval/runs")
+DEFAULT_TRACING = "off"
+DEFAULT_TRACES_DIR = Path("data/traces")
+DEFAULT_OTLP_ENDPOINT = "http://localhost:6006/v1/traces"
+
+TRACING_MODES = frozenset({"off", "file", "otlp"})
+"""Where spans go: nowhere (default), JSONL files under `traces_dir`, or an OTLP/HTTP collector such
+as a local Phoenix. `otlp` needs the `observability` dependency group."""
 
 LLM_EFFORTS = frozenset({"low", "medium", "high", "xhigh", "max"})
 """The reasoning depths the generation adapter accepts. Validated here so a typo fails at startup.
@@ -81,6 +91,7 @@ _PATHS = (
     "patch_catalog_path",
     "eval_dataset_path",
     "eval_runs_dir",
+    "traces_dir",
 )
 _TEXT_FIELDS = (
     "embedder_model_id",
@@ -88,6 +99,7 @@ _TEXT_FIELDS = (
     "llm_model",
     "llm_effort",
     "llm_provider",
+    "otlp_endpoint",
 )
 _SECONDS_FIELDS = ("http_request_interval", "http_timeout", "llm_timeout")
 _CONTACT_FORBIDDEN = frozenset("()")
@@ -158,6 +170,12 @@ class AppConfig:
     """The dataset `poe2-rag eval` measures by default: JSONL, committed, one case per line."""
     eval_runs_dir: Path = DEFAULT_EVAL_RUNS_DIR
     """Where eval reports land. Gitignored: a report is a local artifact, never a committed one."""
+    tracing: str = DEFAULT_TRACING
+    """`off`, `file` (JSONL spans under `traces_dir`) or `otlp` (export to `otlp_endpoint`)."""
+    traces_dir: Path = DEFAULT_TRACES_DIR
+    """Where `file` tracing writes its JSONL spans. Gitignored, like every run artifact."""
+    otlp_endpoint: str = DEFAULT_OTLP_ENDPOINT
+    """OTLP/HTTP traces endpoint for `otlp` tracing; the default is a local Phoenix."""
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "project_root", _require_path("project_root", self.project_root))
@@ -179,6 +197,10 @@ class AppConfig:
             value = getattr(self, name)
             if not isinstance(value, str) or is_blank(value):
                 raise ConfigurationError(f"{name} must be a non-blank string, got {value!r}")
+        if self.tracing not in TRACING_MODES:
+            raise ConfigurationError(
+                f"tracing must be one of {sorted(TRACING_MODES)}, got {self.tracing!r}"
+            )
         self._require_generation_knobs()
         self._require_contact()
         for name in _SECONDS_FIELDS:
@@ -266,6 +288,9 @@ def load_config(environ: Mapping[str, str] | None = None) -> AppConfig:
         http_timeout=_positive_seconds(source, HTTP_TIMEOUT_VARIABLE, DEFAULT_HTTP_TIMEOUT),
         eval_dataset_path=Path(_text(source, EVAL_DATASET_VARIABLE, str(DEFAULT_EVAL_DATASET))),
         eval_runs_dir=Path(_text(source, EVAL_RUNS_DIR_VARIABLE, str(DEFAULT_EVAL_RUNS_DIR))),
+        tracing=_choice(source, TRACING_VARIABLE, DEFAULT_TRACING, TRACING_MODES),
+        traces_dir=Path(_text(source, TRACES_DIR_VARIABLE, str(DEFAULT_TRACES_DIR))),
+        otlp_endpoint=_text(source, OTLP_ENDPOINT_VARIABLE, DEFAULT_OTLP_ENDPOINT),
     )
 
 

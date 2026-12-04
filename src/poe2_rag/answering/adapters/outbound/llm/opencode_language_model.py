@@ -34,7 +34,7 @@ from poe2_rag.answering.adapters.outbound.llm.errors import (
     LanguageModelResponseError,
     LanguageModelTimeoutError,
 )
-from poe2_rag.answering.application import GeneratedAnswer
+from poe2_rag.answering.application import GeneratedAnswer, TokenUsage
 from poe2_rag.answering.domain import Citation, RetrievedChunk
 from poe2_rag.shared.domain import is_blank
 
@@ -493,7 +493,39 @@ def _parse(
         raise LanguageModelEmptyResponseError("opencode produced no text event")
     answer, raw_citations = _parse_answer_json(text)
     citations = _validated_citations(raw_citations, delivered)
-    return GeneratedAnswer(text=answer, citations=tuple(citations))
+    return GeneratedAnswer(
+        text=answer, citations=tuple(citations), usage=_usage_from_events(result.stdout or "")
+    )
+
+
+def _usage_from_events(stdout: str) -> TokenUsage | None:
+    """Sum the token counts of every `step_finish` event, or `None` when the CLI reported none.
+
+    Observability only: a malformed or missing count never fails the answer, it just leaves the
+    usage unknown.
+    """
+    input_tokens = output_tokens = 0
+    seen = False
+    for line in stdout.splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(event, dict) or event.get("type") != "step_finish":
+            continue
+        part = event.get("part")
+        tokens = part.get("tokens") if isinstance(part, dict) else None
+        if not isinstance(tokens, dict):
+            continue
+        spent_in, spent_out = tokens.get("input"), tokens.get("output")
+        if not isinstance(spent_in, int) or not isinstance(spent_out, int):
+            continue
+        input_tokens += spent_in
+        output_tokens += spent_out
+        seen = True
+    if not seen or input_tokens < 0 or output_tokens < 0:
+        return None
+    return TokenUsage(input_tokens, output_tokens)
 
 
 def _text_from_events(stdout: str) -> str | None:

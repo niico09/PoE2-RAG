@@ -47,7 +47,11 @@ from poe2_rag.answering.adapters.outbound.llm.errors import (
     LanguageModelRuntimeError,
     LanguageModelTruncatedError,
 )
-from poe2_rag.answering.application import NO_INFORMATION_TEXT, GeneratedAnswer
+from poe2_rag.answering.application import (
+    NO_INFORMATION_TEXT,
+    GeneratedAnswer,
+    TokenUsage,
+)
 from poe2_rag.answering.domain import Citation, RetrievedChunk
 from poe2_rag.shared.domain import Chunk, is_blank
 
@@ -256,7 +260,24 @@ def _generated_answer(
     text = "".join(texts)
     if is_blank(text):
         raise LanguageModelResponseError("the response carried no answer text")
-    return GeneratedAnswer(text=text, citations=tuple(citations))
+    return GeneratedAnswer(text=text, citations=tuple(citations), usage=_usage(response))
+
+
+def _usage(response: object) -> TokenUsage | None:
+    """Read the token counts the API reports, or `None` when they are absent (observability only)."""
+    usage = getattr(response, "usage", None)
+    input_tokens = getattr(usage, "input_tokens", None)
+    output_tokens = getattr(usage, "output_tokens", None)
+    if (
+        isinstance(input_tokens, int)
+        and isinstance(output_tokens, int)
+        and not isinstance(input_tokens, bool)
+        and not isinstance(output_tokens, bool)
+        and input_tokens >= 0
+        and output_tokens >= 0
+    ):
+        return TokenUsage(input_tokens, output_tokens)
+    return None
 
 
 def _content_blocks(response: object) -> Sequence[Any]:

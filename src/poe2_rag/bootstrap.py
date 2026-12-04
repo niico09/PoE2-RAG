@@ -13,6 +13,7 @@ message or log line in this module ever carries it.
 
 from __future__ import annotations
 
+import atexit
 import os
 import re
 from collections.abc import Callable, Mapping
@@ -117,10 +118,17 @@ from poe2_rag.shared.adapters.outbound.toml_patch_catalog import (
     TomlPatchCatalog,
 )
 from poe2_rag.shared.domain import PatchNotReleasedError, is_blank
+from poe2_rag.tracing import (
+    TracedAnswerQuestion,
+    TracedRetrieveContext,
+    build_tracer_provider,
+)
 
 if TYPE_CHECKING:
     import httpx2
     from anthropic import Anthropic
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.trace import Tracer
 
 CHROMA_DIRECTORY_NAME = "chroma"
 """The dense index lives beside `bm25.json`, under `<index_dir>/chroma` (§7)."""
@@ -287,6 +295,8 @@ class Container:
         "_reindex_corpus",
         "_reranker",
         "_retrieve_context",
+        "_tracer",
+        "_tracer_provider",
         "_vector_index",
     )
 
@@ -298,6 +308,7 @@ class Container:
         client_factory: ClientFactory | None = None,
         language_model: LanguageModel | None = None,
         http_client: httpx2.Client | None = None,
+        tracer_provider: TracerProvider | None = None,
     ) -> None:
         self._config = config
         # The environment is reduced to one flag while the container is built: the mapping itself is
@@ -325,6 +336,8 @@ class Container:
         self._evaluation: RunEvaluation | None = None
         self._generation_evaluation: RunGenerationEvaluation | None = None
         self._answer_question: AnswerQuestion | None = None
+        self._tracer_provider: TracerProvider | None = tracer_provider
+        self._tracer: Tracer | None = None
 
     @property
     def config(self) -> AppConfig:
@@ -335,6 +348,29 @@ class Container:
     def expected_errors(self) -> tuple[type[Exception], ...]:
         """The failures the wired adapters declare as operational: what the CLI reports as one line."""
         return EXPECTED_ERRORS
+
+    @property
+    def tracer(self) -> Tracer | None:
+        """The tracer of this run, or `None` when `POE2_RAG_TRACING` is off (the default).
+
+        An injected provider wins, which is how a test captures spans in memory. Otherwise the provider
+        is built from the configuration on first use and flushed when the process exits, so the last
+        spans of a short CLI run still reach the file or the collector.
+        """
+        if self._tracer is None:
+            provider = self._tracer_provider
+            if provider is None:
+                provider = build_tracer_provider(
+                    self._config.tracing,
+                    traces_dir=self._config.traces_dir,
+                    otlp_endpoint=self._config.otlp_endpoint,
+                )
+                if provider is None:
+                    return None
+                atexit.register(provider.shutdown)
+                self._tracer_provider = provider
+            self._tracer = provider.get_tracer("poe2_rag")
+        return self._tracer
 
     @property
     def patch_catalog(self) -> TomlPatchCatalog:
@@ -524,14 +560,27 @@ class Container:
         retrieval is what a fixed dataset can measure without spending a token.
         """
         if self._retrieve_context is None:
-            self._retrieve_context = RetrieveContext(
-                embedder=self.embedder,
-                lexical_index=self.lexical_index,
-                vector_index=self.vector_index,
-                reranker=self.reranker,
-                catalog=self.patch_catalog,
-                settings=DEFAULT_RETRIEVAL_SETTINGS,
-            )
+            tracer = self.tracer
+            if tracer is None:
+                self._retrieve_context = RetrieveContext(
+                    embedder=self.embedder,
+                    lexical_index=self.lexical_index,
+                    vector_index=self.vector_index,
+                    reranker=self.reranker,
+                    catalog=self.patch_catalog,
+                    settings=DEFAULT_RETRIEVAL_SETTINGS,
+                )
+            else:
+                # Same ports, each wrapped in its span, plus a root span per retrieval.
+                self._retrieve_context = TracedRetrieveContext(
+                    tracer=tracer,
+                    embedder=self.embedder,
+                    lexical_index=self.lexical_index,
+                    vector_index=self.vector_index,
+                    reranker=self.reranker,
+                    catalog=self.patch_catalog,
+                    settings=DEFAULT_RETRIEVAL_SETTINGS,
+                )
         return self._retrieve_context
 
     @property
@@ -594,10 +643,18 @@ class Container:
     def answer_question(self) -> AnswerQuestion:
         """Retrieve, fuse, rerank, generate and validate: the whole read path in one use case."""
         if self._answer_question is None:
-            self._answer_question = AnswerQuestion(
-                retrieve=self.retrieve_context,
-                language_model=self.language_model,
-            )
+            tracer = self.tracer
+            if tracer is None:
+                self._answer_question = AnswerQuestion(
+                    retrieve=self.retrieve_context,
+                    language_model=self.language_model,
+                )
+            else:
+                self._answer_question = TracedAnswerQuestion(
+                    tracer=tracer,
+                    retrieve=self.retrieve_context,
+                    language_model=self.language_model,
+                )
         return self._answer_question
 
     def _require_api_key(self) -> None:
