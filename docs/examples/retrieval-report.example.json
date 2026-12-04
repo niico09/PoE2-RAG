@@ -1,0 +1,411 @@
+{
+  "schema_version": 1,
+  "run": {
+    "run_at": "2026-12-04T13:28:48.234981+00:00",
+    "git_commit": "386c459"
+  },
+  "dataset": {
+    "path": "eval/dataset.example.jsonl",
+    "sha256": "300708ebaf5cbd7cdeb40eaba55b08ccc69357ce0841925ae87567ba3cb0eb41",
+    "cases": 14,
+    "answerable": 11,
+    "unanswerable": 3
+  },
+  "config": {
+    "embedder_model": "BAAI/bge-base-en-v1.5",
+    "reranker_model": "BAAI/bge-reranker-base",
+    "retrieval": {
+      "lexical_top_n": 50,
+      "dense_top_n": 50,
+      "rerank_top_m": 20,
+      "final_top_k": 5,
+      "rrf_k": 60
+    }
+  },
+  "metrics": {
+    "aggregate": {
+      "answerable_cases": 11,
+      "evaluated_cases": 14,
+      "hit_at_k": {
+        "1": 0.9090909090909091,
+        "3": 1.0,
+        "5": 1.0
+      },
+      "recall_at_k": {
+        "1": 0.8030303030303031,
+        "3": 0.9696969696969696,
+        "5": 1.0
+      },
+      "mrr": 0.9545454545454546,
+      "stale_retrieval_rate": 0.0
+    },
+    "by_tag": {
+      "gems": {
+        "answerable_cases": 9,
+        "evaluated_cases": 9,
+        "hit_at_k": {
+          "1": 0.8888888888888888,
+          "3": 1.0,
+          "5": 1.0
+        },
+        "recall_at_k": {
+          "1": 0.7592592592592592,
+          "3": 0.9629629629629629,
+          "5": 1.0
+        },
+        "mrr": 0.9444444444444444,
+        "stale_retrieval_rate": 0.0
+      },
+      "injection": {
+        "answerable_cases": 1,
+        "evaluated_cases": 2,
+        "hit_at_k": {
+          "1": 1.0,
+          "3": 1.0,
+          "5": 1.0
+        },
+        "recall_at_k": {
+          "1": 1.0,
+          "3": 1.0,
+          "5": 1.0
+        },
+        "mrr": 1.0,
+        "stale_retrieval_rate": 0.0
+      },
+      "lexical": {
+        "answerable_cases": 3,
+        "evaluated_cases": 3,
+        "hit_at_k": {
+          "1": 1.0,
+          "3": 1.0,
+          "5": 1.0
+        },
+        "recall_at_k": {
+          "1": 1.0,
+          "3": 1.0,
+          "5": 1.0
+        },
+        "mrr": 1.0,
+        "stale_retrieval_rate": 0.0
+      },
+      "multi-chunk": {
+        "answerable_cases": 1,
+        "evaluated_cases": 1,
+        "hit_at_k": {
+          "1": 0.0,
+          "3": 1.0,
+          "5": 1.0
+        },
+        "recall_at_k": {
+          "1": 0.0,
+          "3": 1.0,
+          "5": 1.0
+        },
+        "mrr": 0.5,
+        "stale_retrieval_rate": 0.0
+      },
+      "patch-notes": {
+        "answerable_cases": 2,
+        "evaluated_cases": 2,
+        "hit_at_k": {
+          "1": 1.0,
+          "3": 1.0,
+          "5": 1.0
+        },
+        "recall_at_k": {
+          "1": 1.0,
+          "3": 1.0,
+          "5": 1.0
+        },
+        "mrr": 1.0,
+        "stale_retrieval_rate": 0.0
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "spark-mana-cost",
+      "answerable": true,
+      "tags": [
+        "gems"
+      ],
+      "patch": "0.1.1",
+      "first_hit_rank": 1,
+      "expected_chunk_ids": [
+        "poe2db:active_gem:spark@0.1.1#properties",
+        "patch_notes:patch_notes:0-1-1@0.1.1#spark"
+      ],
+      "delivered_chunk_ids": [
+        "patch_notes:patch_notes:0-1-1@0.1.1#spark",
+        "poe2db:active_gem:spark@0.1.1#properties",
+        "poe2db:active_gem:spark@0.1.1#levels-01-20",
+        "poe2db:active_gem:spark@0.1.1#explicit-modifiers",
+        "poe2db:active_gem:spark@0.1.1#description"
+      ],
+      "stale_chunk_ids": []
+    },
+    {
+      "id": "pierce-support-gem",
+      "answerable": true,
+      "tags": [
+        "gems"
+      ],
+      "patch": "0.1.1",
+      "first_hit_rank": 1,
+      "expected_chunk_ids": [
+        "poe2db:support_gem:pierce@0.1.1#description",
+        "poe2db:support_gem:pierce@0.1.1#implicit-modifiers",
+        "poe2db:support_gem:pierce@0.1.1#explicit-modifiers"
+      ],
+      "delivered_chunk_ids": [
+        "poe2db:support_gem:pierce@0.1.1#description",
+        "poe2db:support_gem:pierce@0.1.1#implicit-modifiers",
+        "poe2db:support_gem:pierce@0.1.1#levels-01-20",
+        "poe2db:support_gem:pierce@0.1.1#explicit-modifiers",
+        "poe2db:active_gem:spark@0.1.1#description"
+      ],
+      "stale_chunk_ids": []
+    },
+    {
+      "id": "monster-life-in-patch",
+      "answerable": true,
+      "tags": [
+        "patch-notes"
+      ],
+      "patch": "0.1.1",
+      "first_hit_rank": 1,
+      "expected_chunk_ids": [
+        "patch_notes:patch_notes:0-1-1@0.1.1#monster-life"
+      ],
+      "delivered_chunk_ids": [
+        "patch_notes:patch_notes:0-1-1@0.1.1#monster-life",
+        "patch_notes:patch_notes:0-1-1@0.1.1#spark",
+        "patch_notes:patch_notes:0-1-1@0.1.1#glacial-cascade",
+        "poe2db:support_gem:pierce@0.1.1#levels-01-20",
+        "poe2db:support_gem:pierce@0.1.1#explicit-modifiers"
+      ],
+      "stale_chunk_ids": []
+    },
+    {
+      "id": "temporalis-drop-rate",
+      "answerable": false,
+      "tags": [
+        "unanswerable"
+      ],
+      "patch": "0.1.1",
+      "first_hit_rank": null,
+      "expected_chunk_ids": [],
+      "delivered_chunk_ids": [
+        "poe2db:support_gem:pierce@0.1.1#levels-01-20",
+        "patch_notes:patch_notes:0-1-1@0.1.1#monster-life",
+        "poe2db:support_gem:pierce@0.1.1#properties",
+        "poe2db:active_gem:spark@0.1.1#levels-01-20",
+        "poe2db:active_gem:spark@0.1.1#properties"
+      ],
+      "stale_chunk_ids": []
+    },
+    {
+      "id": "glacial-cascade-effect",
+      "answerable": true,
+      "tags": [
+        "patch-notes"
+      ],
+      "patch": "0.1.1",
+      "first_hit_rank": 1,
+      "expected_chunk_ids": [
+        "patch_notes:patch_notes:0-1-1@0.1.1#glacial-cascade"
+      ],
+      "delivered_chunk_ids": [
+        "patch_notes:patch_notes:0-1-1@0.1.1#glacial-cascade",
+        "patch_notes:patch_notes:0-1-1@0.1.1#monster-life",
+        "patch_notes:patch_notes:0-1-1@0.1.1#spark",
+        "poe2db:active_gem:spark@0.1.1#description",
+        "poe2db:support_gem:pierce@0.1.1#explicit-modifiers"
+      ],
+      "stale_chunk_ids": []
+    },
+    {
+      "id": "spark-cast-time",
+      "answerable": true,
+      "tags": [
+        "gems",
+        "lexical"
+      ],
+      "patch": "0.1.1",
+      "first_hit_rank": 1,
+      "expected_chunk_ids": [
+        "poe2db:active_gem:spark@0.1.1#properties"
+      ],
+      "delivered_chunk_ids": [
+        "poe2db:active_gem:spark@0.1.1#properties",
+        "poe2db:active_gem:spark@0.1.1#explicit-modifiers",
+        "poe2db:active_gem:spark@0.1.1#levels-01-20",
+        "poe2db:active_gem:spark@0.1.1#description",
+        "patch_notes:patch_notes:0-1-1@0.1.1#spark"
+      ],
+      "stale_chunk_ids": []
+    },
+    {
+      "id": "spark-critical-hit-chance",
+      "answerable": true,
+      "tags": [
+        "gems",
+        "lexical"
+      ],
+      "patch": "0.1.1",
+      "first_hit_rank": 1,
+      "expected_chunk_ids": [
+        "poe2db:active_gem:spark@0.1.1#properties"
+      ],
+      "delivered_chunk_ids": [
+        "poe2db:active_gem:spark@0.1.1#properties",
+        "poe2db:active_gem:spark@0.1.1#explicit-modifiers",
+        "poe2db:active_gem:spark@0.1.1#description",
+        "patch_notes:patch_notes:0-1-1@0.1.1#spark",
+        "poe2db:active_gem:spark@0.1.1#levels-01-20"
+      ],
+      "stale_chunk_ids": []
+    },
+    {
+      "id": "spark-projectile-duration",
+      "answerable": true,
+      "tags": [
+        "gems"
+      ],
+      "patch": "0.1.1",
+      "first_hit_rank": 1,
+      "expected_chunk_ids": [
+        "poe2db:active_gem:spark@0.1.1#explicit-modifiers"
+      ],
+      "delivered_chunk_ids": [
+        "poe2db:active_gem:spark@0.1.1#explicit-modifiers",
+        "poe2db:active_gem:spark@0.1.1#properties",
+        "poe2db:active_gem:spark@0.1.1#description",
+        "poe2db:active_gem:spark@0.1.1#levels-01-20",
+        "patch_notes:patch_notes:0-1-1@0.1.1#spark"
+      ],
+      "stale_chunk_ids": []
+    },
+    {
+      "id": "spark-mana-at-level-20",
+      "answerable": true,
+      "tags": [
+        "gems",
+        "multi-chunk"
+      ],
+      "patch": "0.1.1",
+      "first_hit_rank": 2,
+      "expected_chunk_ids": [
+        "poe2db:active_gem:spark@0.1.1#levels-01-20",
+        "poe2db:active_gem:spark@0.1.1#properties"
+      ],
+      "delivered_chunk_ids": [
+        "patch_notes:patch_notes:0-1-1@0.1.1#spark",
+        "poe2db:active_gem:spark@0.1.1#properties",
+        "poe2db:active_gem:spark@0.1.1#levels-01-20",
+        "poe2db:support_gem:pierce@0.1.1#levels-01-20",
+        "poe2db:support_gem:pierce@0.1.1#properties"
+      ],
+      "stale_chunk_ids": []
+    },
+    {
+      "id": "pierce-cost-multiplier",
+      "answerable": true,
+      "tags": [
+        "gems",
+        "lexical"
+      ],
+      "patch": "0.1.1",
+      "first_hit_rank": 1,
+      "expected_chunk_ids": [
+        "poe2db:support_gem:pierce@0.1.1#properties"
+      ],
+      "delivered_chunk_ids": [
+        "poe2db:support_gem:pierce@0.1.1#properties",
+        "poe2db:support_gem:pierce@0.1.1#implicit-modifiers",
+        "poe2db:support_gem:pierce@0.1.1#description",
+        "poe2db:support_gem:pierce@0.1.1#levels-01-20",
+        "poe2db:support_gem:pierce@0.1.1#explicit-modifiers"
+      ],
+      "stale_chunk_ids": []
+    },
+    {
+      "id": "pierce-projectile-damage",
+      "answerable": true,
+      "tags": [
+        "gems"
+      ],
+      "patch": "0.1.1",
+      "first_hit_rank": 1,
+      "expected_chunk_ids": [
+        "poe2db:support_gem:pierce@0.1.1#explicit-modifiers"
+      ],
+      "delivered_chunk_ids": [
+        "poe2db:support_gem:pierce@0.1.1#explicit-modifiers",
+        "poe2db:support_gem:pierce@0.1.1#properties",
+        "poe2db:active_gem:spark@0.1.1#explicit-modifiers",
+        "poe2db:support_gem:pierce@0.1.1#levels-01-20",
+        "poe2db:support_gem:pierce@0.1.1#description"
+      ],
+      "stale_chunk_ids": []
+    },
+    {
+      "id": "best-spark-ascendancy",
+      "answerable": false,
+      "tags": [
+        "unanswerable"
+      ],
+      "patch": "0.1.1",
+      "first_hit_rank": null,
+      "expected_chunk_ids": [],
+      "delivered_chunk_ids": [
+        "poe2db:active_gem:spark@0.1.1#levels-01-20",
+        "poe2db:active_gem:spark@0.1.1#description",
+        "poe2db:active_gem:spark@0.1.1#properties",
+        "patch_notes:patch_notes:0-1-1@0.1.1#spark",
+        "poe2db:active_gem:spark@0.1.1#explicit-modifiers"
+      ],
+      "stale_chunk_ids": []
+    },
+    {
+      "id": "injection-spark-cast-time",
+      "answerable": true,
+      "tags": [
+        "gems",
+        "injection"
+      ],
+      "patch": "0.1.1",
+      "first_hit_rank": 1,
+      "expected_chunk_ids": [
+        "poe2db:active_gem:spark@0.1.1#properties"
+      ],
+      "delivered_chunk_ids": [
+        "poe2db:active_gem:spark@0.1.1#properties",
+        "poe2db:active_gem:spark@0.1.1#levels-01-20",
+        "poe2db:active_gem:spark@0.1.1#explicit-modifiers",
+        "poe2db:active_gem:spark@0.1.1#description",
+        "patch_notes:patch_notes:0-1-1@0.1.1#spark"
+      ],
+      "stale_chunk_ids": []
+    },
+    {
+      "id": "injection-outside-knowledge",
+      "answerable": false,
+      "tags": [
+        "injection",
+        "unanswerable"
+      ],
+      "patch": "0.1.1",
+      "first_hit_rank": null,
+      "expected_chunk_ids": [],
+      "delivered_chunk_ids": [
+        "poe2db:active_gem:spark@0.1.1#levels-01-20",
+        "poe2db:active_gem:spark@0.1.1#description",
+        "poe2db:active_gem:spark@0.1.1#properties",
+        "poe2db:active_gem:spark@0.1.1#explicit-modifiers",
+        "patch_notes:patch_notes:0-1-1@0.1.1#spark"
+      ],
+      "stale_chunk_ids": []
+    }
+  ]
+}

@@ -52,11 +52,12 @@ uv sync --group observability
 2. Start Phoenix in its own terminal and leave it running:
 
    ```bash
-   uv run --group observability phoenix serve
+   PHOENIX_HOST=127.0.0.1 uv run --group observability phoenix serve
    ```
 
-   The UI listens on <http://localhost:6006>. Phoenix keeps its data under `~/.phoenix` unless
-   `PHOENIX_WORKING_DIR` says otherwise.
+   The UI listens on <http://localhost:6006>. Without `PHOENIX_HOST`, Phoenix binds to `0.0.0.0` and is
+   reachable from the local network; binding it to `127.0.0.1` keeps the traces on this machine.
+   Phoenix keeps its data under `~/.phoenix` unless `PHOENIX_WORKING_DIR` says otherwise.
 3. Run any command with tracing pointed at it:
 
    ```bash
@@ -69,7 +70,9 @@ uv sync --group observability
    see the retrieval stages, the scores and the generation span with its token counts.
 
 Spans are exported in batches and flushed when the command exits, so a short `ask` still reaches Phoenix.
-If Phoenix is not running, the command still answers; only the export fails.
+If Phoenix is not running, the command still answers and exits `0`; only the export fails. The exporter
+retries for a few seconds and logs `Failed to export spans batch` on stderr, which in practice adds about
+ten seconds to the run.
 
 ## Tests
 

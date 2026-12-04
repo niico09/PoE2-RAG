@@ -9,7 +9,7 @@ metrics (faithfulness, multi-run averaging) are a later feature and nothing in t
 | Path | Purpose |
 |---|---|
 | `eval/dataset.jsonl` | The dataset the command measures by default. **Not committed**: writing it is your job. |
-| `eval/dataset.example.jsonl` | The committed golden set: twelve cases written against the committed test fixtures. It doubles as the integration and CI dataset. |
+| `eval/dataset.example.jsonl` | The committed golden set: fourteen cases written against the committed test fixtures. It doubles as the integration and CI dataset. |
 | `data/eval/runs/` | Where the JSON reports land. Gitignored: a report is a local artifact. |
 
 Override the paths with `--dataset` / `--output-dir`, or with `POE2_RAG_EVAL_DATASET` /
@@ -92,6 +92,8 @@ aggregate stays the total, so tag tables overlap by design.
 uv run poe2-rag eval
 uv run poe2-rag eval --dataset eval/dataset.example.jsonl --k 1,5 --output-dir /tmp/eval-runs
 ```
+
+`docs/examples/` holds a real retrieval report and a real generation report from the fixture set, with ids and metrics only.
 
 The command prints a compact table and writes a JSON report with the run timestamp, the git commit, the
 dataset path and digest, the config snapshot (model ids and retrieval budgets), the aggregate metrics,
