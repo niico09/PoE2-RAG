@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install Python
+        run: uv python install
+
+      - name: Install dependencies
+        # The default groups only (dev): no Phoenix, no OTLP exporter.
+        run: uv sync --locked
+
+      - name: Tests
+        # The default markers exclude integration, live and network: no model download, no API,
+        # no opencode CLI, no network access and no UI.
+        run: uv run pytest
+
+      - name: Ruff
+        run: uvx ruff@0.17.6 check .
+
+      - name: Pyright
+        run: uvx pyright

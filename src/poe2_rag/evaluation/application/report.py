@@ -183,6 +183,7 @@ class CaseRecord:
             "tags": list(outcome.tags),
             "patch": str(self.target_version),
             "first_hit_rank": outcome.first_hit_rank,
+            "expected_chunk_ids": list(outcome.expected_chunk_ids),
             "delivered_chunk_ids": list(outcome.delivered_chunk_ids),
             "stale_chunk_ids": list(outcome.stale_chunk_ids),
         }
@@ -216,6 +217,11 @@ class EvaluationReport:
         if not isinstance(self.by_tag, Mapping):
             raise InvalidReportError(f"by_tag must be a mapping, got {self.by_tag!r}")
         object.__setattr__(self, "by_tag", MappingProxyType(dict(self.by_tag)))
+
+    @property
+    def file_label(self) -> str:
+        """No suffix: retrieval reports keep the file names earlier runs already have."""
+        return ""
 
     def as_dict(self) -> dict[str, object]:
         """Render the whole report: the payload the JSON adapter writes, with no chunk text."""

@@ -191,9 +191,11 @@ class TestPortAndValidation:
 
     def test_a_trailing_slash_is_reported_as_a_trailing_slash(self, tmp_path: Path) -> None:
         handler = RecordingHandler({})
-        with make_client(handler) as client:
-            with pytest.raises(UnsupportedLocatorError) as exc_info:
-                make_fetcher(client, tmp_path).fetch("https://poe2db.tw/us/Spark/")
+        with (
+            make_client(handler) as client,
+            pytest.raises(UnsupportedLocatorError) as exc_info,
+        ):
+            make_fetcher(client, tmp_path).fetch("https://poe2db.tw/us/Spark/")
 
         assert "trailing slash" in str(exc_info.value)
         assert handler.requests == []

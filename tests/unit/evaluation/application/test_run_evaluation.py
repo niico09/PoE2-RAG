@@ -203,6 +203,7 @@ def test_the_report_payload_is_a_deterministic_document() -> None:
                 "answerable_cases": 1,
                 "evaluated_cases": 2,
                 "hit_at_k": {"1": 1.0, "3": 1.0},
+                "recall_at_k": {"1": 1.0, "3": 1.0},
                 "mrr": 1.0,
                 "stale_retrieval_rate": 0.0,
             },
@@ -211,6 +212,7 @@ def test_the_report_payload_is_a_deterministic_document() -> None:
                     "answerable_cases": 1,
                     "evaluated_cases": 1,
                     "hit_at_k": {"1": 1.0, "3": 1.0},
+                    "recall_at_k": {"1": 1.0, "3": 1.0},
                     "mrr": 1.0,
                     "stale_retrieval_rate": 0.0,
                 }
@@ -223,6 +225,7 @@ def test_the_report_payload_is_a_deterministic_document() -> None:
                 "tags": ["gems"],
                 "patch": "0.1.1",
                 "first_hit_rank": 1,
+                "expected_chunk_ids": [SPARK.chunk_id],
                 "delivered_chunk_ids": [SPARK.chunk_id],
                 "stale_chunk_ids": [],
             },
@@ -232,6 +235,7 @@ def test_the_report_payload_is_a_deterministic_document() -> None:
                 "tags": ["unanswerable"],
                 "patch": "0.1.1",
                 "first_hit_rank": None,
+                "expected_chunk_ids": [],
                 "delivered_chunk_ids": [],
                 "stale_chunk_ids": [],
             },
@@ -367,3 +371,22 @@ def test_a_k_beyond_the_delivered_top_k_is_refused_before_any_retrieval() -> Non
 
     assert harnessed.retriever.calls == []
     assert harnessed.writer.writes == []
+
+
+def test_recall_at_k_counts_every_expected_chunk_not_only_the_first() -> None:
+    """A two-chunk case that delivers one of them is a hit but only half recalled."""
+    two_chunks = EvalCase(
+        "spark-two-sources",
+        "How much mana does Spark cost?",
+        (SPARK.chunk_id, PIERCE.chunk_id),
+        tags=("gems",),
+    )
+    harnessed = harness(
+        (two_chunks,),
+        results={two_chunks.question: RetrievalResult(DEFAULT_PATCH, (delivered(SPARK),))},
+    )
+
+    metrics = harnessed.run(EvaluationRequest(ks=(1, 3))).report.metrics
+
+    assert metrics.hit_at_k == ((1, 1.0), (3, 1.0))
+    assert metrics.recall_at_k == ((1, 0.5), (3, 0.5))

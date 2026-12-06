@@ -68,6 +68,20 @@ class Reranker(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
+class TokenUsage:
+    """Tokens one generation spent, when the provider reports them; observability only."""
+
+    input_tokens: int
+    output_tokens: int
+
+    def __post_init__(self) -> None:
+        for name in ("input_tokens", "output_tokens"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise InvalidGeneratedAnswerError(f"{name} must be a non-negative int, got {value!r}")
+
+
+@dataclass(frozen=True, slots=True)
 class GeneratedAnswer:
     """Raw model output: text plus the citations it claims, not yet validated (ADR-0005).
 
@@ -77,10 +91,14 @@ class GeneratedAnswer:
 
     text: str
     citations: tuple[Citation, ...]
+    usage: TokenUsage | None = None
+    """Token counts when the provider reports them; `None` otherwise. Never part of the answer."""
 
     def __post_init__(self) -> None:
         if is_blank(self.text):
             raise InvalidGeneratedAnswerError("text must be a non-blank string")
+        if self.usage is not None and not isinstance(self.usage, TokenUsage):
+            raise InvalidGeneratedAnswerError(f"usage must be a TokenUsage or None, got {self.usage!r}")
         if not isinstance(self.citations, tuple):
             raise InvalidGeneratedAnswerError(
                 f"citations must be a tuple of Citation, got {self.citations!r}"

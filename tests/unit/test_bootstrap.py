@@ -466,6 +466,67 @@ def test_the_evaluation_runner_shares_the_retrieval_half_and_the_corpus(
     assert evaluation is container.evaluation
 
 
+def test_the_generation_evaluation_answers_through_ask_and_judges_with_opencode(
+    config: AppConfig, no_model_load: None
+) -> None:
+    """`eval --generation` measures the same read path `ask` runs; the judge is the OpenCode CLI."""
+    from poe2_rag.answering.adapters.outbound.llm.opencode_language_model import (
+        DEFAULT_MODEL as OPENCODE_DEFAULT_MODEL,
+    )
+    from poe2_rag.bootstrap import GENERATION_ATTEMPT_ERRORS
+
+    container = build(config, language_model=cast(LanguageModel, object()))
+
+    generation = container.generation_evaluation
+
+    assert generation._answerer is container.answer_question
+    assert generation._corpus is container.chunk_repository
+    assert generation._judge is not None
+    assert generation._judge.model == OPENCODE_DEFAULT_MODEL
+    assert generation._attempt_errors == GENERATION_ATTEMPT_ERRORS
+    assert generation is container.generation_evaluation
+
+
+def test_tracing_off_wires_the_plain_use_cases(config: AppConfig, no_model_load: None) -> None:
+    from poe2_rag.tracing import TracedAnswerQuestion, TracedRetrieveContext
+
+    container = build(config, language_model=cast(LanguageModel, object()))
+
+    assert container.tracer is None
+    assert not isinstance(container.retrieve_context, TracedRetrieveContext)
+    assert not isinstance(container.answer_question, TracedAnswerQuestion)
+
+
+def test_a_tracer_wraps_both_use_cases_and_every_port(
+    config: AppConfig, no_model_load: None
+) -> None:
+    """With tracing on, `ask`, `eval` and `eval --generation` all run through traced use cases."""
+    from opentelemetry.sdk.trace import TracerProvider
+
+    from poe2_rag.tracing import (
+        TracedAnswerQuestion,
+        TracedEmbedder,
+        TracedLanguageModel,
+        TracedRetrieveContext,
+    )
+
+    container = Container(
+        config,
+        environ={},
+        language_model=cast(LanguageModel, object()),
+        tracer_provider=TracerProvider(),
+    )
+
+    retrieve = container.retrieve_context
+    answer = container.answer_question
+    assert isinstance(retrieve, TracedRetrieveContext)
+    assert isinstance(retrieve._embedder, TracedEmbedder)
+    assert isinstance(answer, TracedAnswerQuestion)
+    assert isinstance(answer._language_model, TracedLanguageModel)
+    assert container.evaluation._retriever is retrieve
+    assert container.generation_evaluation._answerer is answer
+
+
 def test_evaluation_needs_no_api_key_and_builds_no_client(
     config: AppConfig, no_model_load: None
 ) -> None:

@@ -13,6 +13,7 @@ message or log line in this module ever carries it.
 
 from __future__ import annotations
 
+import atexit
 import os
 import re
 from collections.abc import Callable, Mapping
@@ -43,6 +44,7 @@ from poe2_rag.answering.adapters.outbound.llm.errors import (
     LanguageModelRuntimeError,
 )
 from poe2_rag.answering.adapters.outbound.llm.opencode_language_model import (
+    OpenCodeCompletion,
     OpenCodeLanguageModel,
 )
 from poe2_rag.answering.adapters.outbound.rerank.cross_encoder_reranker import (
@@ -57,7 +59,7 @@ from poe2_rag.answering.application import (
     RetrievalSettings,
     RetrieveContext,
 )
-from poe2_rag.answering.domain.errors import InvalidQueryError
+from poe2_rag.answering.domain.errors import InvalidCitationError, InvalidQueryError
 from poe2_rag.config import (
     API_KEY_VARIABLE,
     AppConfig,
@@ -70,11 +72,13 @@ from poe2_rag.evaluation.adapters.outbound.json_report_writer import JsonReportW
 from poe2_rag.evaluation.adapters.outbound.jsonl_dataset_reader import (
     JsonlDatasetReader,
 )
+from poe2_rag.evaluation.adapters.outbound.llm_judge import LlmJudge
 from poe2_rag.evaluation.adapters.outbound.system_clock import SystemClock
 from poe2_rag.evaluation.application import (
     ConfigSnapshot,
     EvaluationError,
     RunEvaluation,
+    RunGenerationEvaluation,
 )
 from poe2_rag.ingestion.adapters.inbound.cli.ingest import IngestSourceRunner
 from poe2_rag.ingestion.adapters.outbound import patch_notes_parser
@@ -114,10 +118,17 @@ from poe2_rag.shared.adapters.outbound.toml_patch_catalog import (
     TomlPatchCatalog,
 )
 from poe2_rag.shared.domain import PatchNotReleasedError, is_blank
+from poe2_rag.tracing import (
+    TracedAnswerQuestion,
+    TracedRetrieveContext,
+    build_tracer_provider,
+)
 
 if TYPE_CHECKING:
     import httpx2
     from anthropic import Anthropic
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.trace import Tracer
 
 CHROMA_DIRECTORY_NAME = "chroma"
 """The dense index lives beside `bm25.json`, under `<index_dir>/chroma` (§7)."""
@@ -202,6 +213,19 @@ disk fault as if it were a model problem. Closing that needs the loader wrapped 
 error first.
 """
 
+GENERATION_ATTEMPT_ERRORS: tuple[type[Exception], ...] = (
+    AnswerQuestionError,
+    InvalidCitationError,
+    LanguageModelError,
+    LanguageModelRuntimeError,
+)
+"""What `eval --generation` records as a failed attempt instead of aborting the run.
+
+These are the failures of one answer: the model timed out, returned no JSON, cited an undelivered
+chunk. A broken index or a missing credential is not here: it would fail every case the same way,
+so it still stops the run with one line, like `ask` does.
+"""
+
 ClientFactory = Callable[[], "Anthropic"]
 """Builds the SDK client on demand, so its import and its credential stay out of every other path."""
 
@@ -257,6 +281,7 @@ class Container:
         "_config",
         "_embedder",
         "_evaluation",
+        "_generation_evaluation",
         "_has_api_key",
         "_http_client_instance",
         "_injected_http_client",
@@ -270,6 +295,8 @@ class Container:
         "_reindex_corpus",
         "_reranker",
         "_retrieve_context",
+        "_tracer",
+        "_tracer_provider",
         "_vector_index",
     )
 
@@ -281,6 +308,7 @@ class Container:
         client_factory: ClientFactory | None = None,
         language_model: LanguageModel | None = None,
         http_client: httpx2.Client | None = None,
+        tracer_provider: TracerProvider | None = None,
     ) -> None:
         self._config = config
         # The environment is reduced to one flag while the container is built: the mapping itself is
@@ -306,7 +334,10 @@ class Container:
         self._reindex_corpus: ReindexCorpus | None = None
         self._retrieve_context: RetrieveContext | None = None
         self._evaluation: RunEvaluation | None = None
+        self._generation_evaluation: RunGenerationEvaluation | None = None
         self._answer_question: AnswerQuestion | None = None
+        self._tracer_provider: TracerProvider | None = tracer_provider
+        self._tracer: Tracer | None = None
 
     @property
     def config(self) -> AppConfig:
@@ -317,6 +348,29 @@ class Container:
     def expected_errors(self) -> tuple[type[Exception], ...]:
         """The failures the wired adapters declare as operational: what the CLI reports as one line."""
         return EXPECTED_ERRORS
+
+    @property
+    def tracer(self) -> Tracer | None:
+        """The tracer of this run, or `None` when `POE2_RAG_TRACING` is off (the default).
+
+        An injected provider wins, which is how a test captures spans in memory. Otherwise the provider
+        is built from the configuration on first use and flushed when the process exits, so the last
+        spans of a short CLI run still reach the file or the collector.
+        """
+        if self._tracer is None:
+            provider = self._tracer_provider
+            if provider is None:
+                provider = build_tracer_provider(
+                    self._config.tracing,
+                    traces_dir=self._config.traces_dir,
+                    otlp_endpoint=self._config.otlp_endpoint,
+                )
+                if provider is None:
+                    return None
+                atexit.register(provider.shutdown)
+                self._tracer_provider = provider
+            self._tracer = provider.get_tracer("poe2_rag")
+        return self._tracer
 
     @property
     def patch_catalog(self) -> TomlPatchCatalog:
@@ -506,14 +560,27 @@ class Container:
         retrieval is what a fixed dataset can measure without spending a token.
         """
         if self._retrieve_context is None:
-            self._retrieve_context = RetrieveContext(
-                embedder=self.embedder,
-                lexical_index=self.lexical_index,
-                vector_index=self.vector_index,
-                reranker=self.reranker,
-                catalog=self.patch_catalog,
-                settings=DEFAULT_RETRIEVAL_SETTINGS,
-            )
+            tracer = self.tracer
+            if tracer is None:
+                self._retrieve_context = RetrieveContext(
+                    embedder=self.embedder,
+                    lexical_index=self.lexical_index,
+                    vector_index=self.vector_index,
+                    reranker=self.reranker,
+                    catalog=self.patch_catalog,
+                    settings=DEFAULT_RETRIEVAL_SETTINGS,
+                )
+            else:
+                # Same ports, each wrapped in its span, plus a root span per retrieval.
+                self._retrieve_context = TracedRetrieveContext(
+                    tracer=tracer,
+                    embedder=self.embedder,
+                    lexical_index=self.lexical_index,
+                    vector_index=self.vector_index,
+                    reranker=self.reranker,
+                    catalog=self.patch_catalog,
+                    settings=DEFAULT_RETRIEVAL_SETTINGS,
+                )
         return self._retrieve_context
 
     @property
@@ -544,13 +611,50 @@ class Container:
         return self._evaluation
 
     @property
+    def generation_evaluation(self) -> RunGenerationEvaluation:
+        """Answer the dataset through the full read path and judge it with OpenCode (ADR-0005, ADR-0007).
+
+        The generator is the configured provider; the judge is always the OpenCode CLI with its
+        default model, so judging never needs an API key. Nothing is built until `eval --generation`
+        asks for it, and the default test suite never does.
+        """
+        if self._generation_evaluation is None:
+            self._generation_evaluation = RunGenerationEvaluation(
+                answerer=self.answer_question,
+                judge=LlmJudge(OpenCodeCompletion(timeout=self._config.llm_timeout)),
+                corpus=self.chunk_repository,
+                reader=JsonlDatasetReader(),
+                writer=JsonReportWriter(),
+                clock=SystemClock(),
+                retrieval_snapshot=ConfigSnapshot(
+                    embedder_model=self._config.embedder_model_id,
+                    reranker_model=self._config.reranker_model_id,
+                    retrieval=DEFAULT_RETRIEVAL_SETTINGS,
+                ),
+                generator_model=f"{self._config.llm_provider}:{self._config.llm_model}",
+                attempt_errors=GENERATION_ATTEMPT_ERRORS,
+                default_dataset_path=self._config.eval_dataset_path,
+                default_output_dir=self._config.eval_runs_dir,
+                git_commit=current_commit(self._config.project_root),
+            )
+        return self._generation_evaluation
+
+    @property
     def answer_question(self) -> AnswerQuestion:
         """Retrieve, fuse, rerank, generate and validate: the whole read path in one use case."""
         if self._answer_question is None:
-            self._answer_question = AnswerQuestion(
-                retrieve=self.retrieve_context,
-                language_model=self.language_model,
-            )
+            tracer = self.tracer
+            if tracer is None:
+                self._answer_question = AnswerQuestion(
+                    retrieve=self.retrieve_context,
+                    language_model=self.language_model,
+                )
+            else:
+                self._answer_question = TracedAnswerQuestion(
+                    tracer=tracer,
+                    retrieve=self.retrieve_context,
+                    language_model=self.language_model,
+                )
         return self._answer_question
 
     def _require_api_key(self) -> None:

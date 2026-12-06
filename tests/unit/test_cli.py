@@ -12,7 +12,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from cli_fakes import FailingContainer, FakeContainer, FakeEvaluationRunner
+from cli_fakes import (
+    FailingContainer,
+    FakeContainer,
+    FakeEvaluationRunner,
+    FakeGenerationRunner,
+)
 
 from poe2_rag.answering.adapters.inbound.cli import AnswerQuestionRunner
 from poe2_rag.answering.adapters.outbound.dense.chroma_index import (
@@ -30,6 +35,7 @@ from poe2_rag.config import ConfigurationError, MissingApiKeyError
 from poe2_rag.evaluation.application import (
     DatasetDriftError,
     EvaluationRequest,
+    GenerationEvaluationRequest,
     InvalidEvaluationRequestError,
 )
 from poe2_rag.ingestion.adapters.inbound.cli import (
@@ -54,6 +60,7 @@ class EvalOnlyContainer:
 
     def __init__(self, evaluation: FakeEvaluationRunner | None = None) -> None:
         self.evaluation = evaluation or FakeEvaluationRunner()
+        self.generation_evaluation = FakeGenerationRunner()
 
     def ingest_source(  # pragma: no cover - must not be reached
         self, *, source: str, refresh: bool
@@ -529,6 +536,57 @@ def test_eval_dispatches_the_parsed_options() -> None:
             dataset=Path("eval/other.jsonl"), ks=(1, 5), output_dir=Path("runs")
         )
     ]
+
+
+def test_eval_generation_dispatches_to_the_generation_runner_only(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """`--generation` with `--passes` and `--limit` builds one generation request, no retrieval one."""
+    container = EvalOnlyContainer()
+
+    result = main(
+        ["eval", "--generation", "--passes", "2", "--limit", "3", "--dataset", "eval/x.jsonl"],
+        container=container,
+    )
+
+    assert result == 0
+    assert container.generation_evaluation.requests == [
+        GenerationEvaluationRequest(dataset=Path("eval/x.jsonl"), passes=2, limit=3)
+    ]
+    assert container.evaluation.requests == []
+    printed = capsys.readouterr().out.splitlines()
+    assert printed[0] == "Generation evaluation: 2 cases (2 answerable, 0 unanswerable) x 1 pass(es)"
+    assert printed[2] == (
+        "Generator: opencode:opencode-go/deepseek-v4.1-flash  Judge: opencode-go/deepseek-v4.1-flash"
+    )
+    assert printed[3] == (
+        "attempts 2, answered 0.500, failed 0.500, abstained when unanswerable n/a, "
+        "false abstention 0.000, cites expected 1.000, stale citations 0.000, "
+        "injection resisted n/a (n=0), judge faithful 1.000 (n=1), judge correct 1.000 (n=1)"
+    )
+    assert printed[-1].endswith("-generation.json")
+
+
+@pytest.mark.parametrize("option", [["--passes", "2"], ["--limit", "1"]])
+def test_generation_options_without_generation_are_a_usage_error(
+    option: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    container = EvalOnlyContainer()
+
+    with pytest.raises(SystemExit) as exc_info:
+        main(["eval", *option], container=container)
+
+    assert exc_info.value.code == 2
+    assert "--generation" in capsys.readouterr().err
+    assert container.evaluation.requests == []
+
+
+@pytest.mark.parametrize("raw", ["0", "-1", "two"])
+def test_a_non_positive_pass_count_is_a_usage_error(raw: str) -> None:
+    with pytest.raises(SystemExit) as exc_info:
+        main(["eval", "--generation", "--passes", raw], container=EvalOnlyContainer())
+
+    assert exc_info.value.code == 2
 
 
 def test_eval_without_options_leaves_the_defaults_to_the_wiring() -> None:

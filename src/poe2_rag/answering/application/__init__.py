@@ -21,6 +21,7 @@ from poe2_rag.answering.application.ports import (
     LanguageModel,
     LexicalIndex,
     Reranker,
+    TokenUsage,
     VectorIndex,
 )
 from poe2_rag.answering.application.retrieve_context import (
@@ -30,6 +31,7 @@ from poe2_rag.answering.application.retrieve_context import (
 from poe2_rag.answering.application.settings import RetrievalSettings
 
 __all__ = [
+    "NO_INFORMATION_TEXT",
     "AnswerQuestion",
     "AnswerQuestionError",
     "AnswerResult",
@@ -42,12 +44,12 @@ __all__ = [
     "LanguageModel",
     "LexicalIndex",
     "MissingScoreError",
-    "NO_INFORMATION_TEXT",
     "Reranker",
     "RetrievalResult",
     "RetrievalSettings",
     "RetrieveContext",
     "StaleChunkError",
+    "TokenUsage",
     "UnretrievedChunkError",
     "VectorIndex",
 ]

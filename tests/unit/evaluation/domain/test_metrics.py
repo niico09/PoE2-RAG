@@ -9,6 +9,7 @@ from poe2_rag.evaluation.domain import (
     InvalidMetricsError,
     Metrics,
     first_hit_rank,
+    recall_within,
     score,
     score_by_tag,
 )
@@ -22,8 +23,20 @@ def outcome(
     tags: tuple[str, ...] = (),
     stale: tuple[str, ...] = (),
     answerable: bool = True,
+    expected: tuple[str, ...] | None = None,
 ) -> CaseOutcome:
-    """Build one scored case, so a metrics test reads as data plus the expected arithmetic."""
+    """Build one scored case, so a metrics test reads as data plus the expected arithmetic.
+
+    Without `expected`, an answerable case expects the chunk its rank points at (or one that was
+    never delivered), so the Hit@K arithmetic of the older cases reads the same as before.
+    """
+    if expected is None:
+        if not answerable:
+            expected = ()
+        elif rank is not None and rank <= len(delivered):
+            expected = (delivered[rank - 1],)
+        else:
+            expected = ("never-delivered",)
     return CaseOutcome(
         case_id=case_id,
         answerable=answerable,
@@ -31,6 +44,7 @@ def outcome(
         delivered_chunk_ids=delivered,
         first_hit_rank=rank,
         stale_chunk_ids=stale,
+        expected_chunk_ids=expected,
     )
 
 
@@ -203,3 +217,57 @@ def test_a_malformed_outcome_is_rejected() -> None:
     """An unanswerable case with a rank would be scored as a miss it never was."""
     with pytest.raises(InvalidMetricsError, match="first_hit_rank"):
         outcome("unanswerable", rank=1, answerable=False)
+
+
+def test_recall_within_is_the_share_of_expected_chunks_in_the_window() -> None:
+    """Two of four expected chunks inside the top 3 is a recall of 0.5 at K=3."""
+    delivered = ("a", "x", "b", "c", "d")
+    expected = ("a", "b", "c", "d")
+
+    assert recall_within(delivered, expected, 1) == 0.25
+    assert recall_within(delivered, expected, 3) == 0.5
+    assert recall_within(delivered, expected, 5) == 1.0
+
+
+def test_recall_within_ignores_order_and_unexpected_chunks() -> None:
+    assert recall_within(("x", "b", "a"), ("a", "b"), 3) == 1.0
+
+
+def test_recall_within_refuses_a_case_without_expected_chunks() -> None:
+    """An unanswerable case has nothing to recall; scoring it 0 or 1 would both be a lie."""
+    with pytest.raises(InvalidMetricsError):
+        recall_within(("a",), (), 1)
+
+
+def test_recall_at_k_is_averaged_over_the_answerable_cases_only() -> None:
+    """(1/2 + 1) / 2 at K=1 and (1 + 1) / 2 at K=2; the unanswerable case never counts."""
+    metrics = score(
+        [
+            outcome("half", delivered=("a", "b"), rank=1, expected=("a", "b")),
+            outcome("full", delivered=("c", "d"), rank=1, expected=("c",)),
+            outcome("none", delivered=("e",), answerable=False),
+        ],
+        (1, 2),
+    )
+
+    assert metrics.recall_at_k == ((1, 0.75), (2, 1.0))
+    assert metrics.hit_at_k == ((1, 1.0), (2, 1.0))
+
+
+def test_a_case_is_answerable_exactly_when_it_expects_chunks() -> None:
+    with pytest.raises(InvalidMetricsError):
+        CaseOutcome(
+            case_id="mismatch",
+            answerable=True,
+            tags=(),
+            delivered_chunk_ids=("a",),
+            expected_chunk_ids=(),
+        )
+    with pytest.raises(InvalidMetricsError):
+        CaseOutcome(
+            case_id="mismatch",
+            answerable=False,
+            tags=(),
+            delivered_chunk_ids=("a",),
+            expected_chunk_ids=("a",),
+        )

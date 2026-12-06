@@ -49,6 +49,7 @@ class _ReportDouble:
     def __init__(self, run: _RunDouble, dataset: _DatasetDouble) -> None:
         self.run = run
         self.dataset = dataset
+        self.file_label = ""
 
     def as_dict(self) -> dict[str, object]:
         return {}
@@ -99,6 +100,7 @@ def _make_report(run_at: datetime, git_commit: str | None) -> EvaluationReport:
                     delivered_chunk_ids=("chunk-1",),
                     first_hit_rank=1,
                     stale_chunk_ids=(),
+                    expected_chunk_ids=("chunk-1",),
                 ),
                 target_version=PatchVersion.parse("0.1.0"),
             ),
@@ -242,3 +244,15 @@ class TestWrite:
 
         assert first_path != second_path
         assert len(sorted(tmp_path.glob("*.json"))) == 2
+
+
+def test_a_generation_report_gets_its_own_file_label(tmp_path: Path) -> None:
+    """Both modes share the runs directory, so a generation file name says what it holds."""
+    from cli_fakes import make_generation_run
+
+    report = make_generation_run().report
+
+    path = JsonReportWriter().write(report, tmp_path)
+
+    assert path.name == "20261101T093000Z-6fb9b03-aaaaaaaa-generation.json"
+    assert json.loads(path.read_text(encoding="utf-8"))["kind"] == "generation"

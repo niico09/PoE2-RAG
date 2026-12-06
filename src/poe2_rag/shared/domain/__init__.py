@@ -24,7 +24,6 @@ from poe2_rag.shared.domain.validity import Validity
 __all__ = [
     "ENTITY_KINDS",
     "Chunk",
-    "is_blank",
     "DomainError",
     "EntityRef",
     "InMemoryPatchCatalog",
@@ -43,4 +42,5 @@ __all__ = [
     "PatchVersion",
     "SourceRef",
     "Validity",
+    "is_blank",
 ]

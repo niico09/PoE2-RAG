@@ -134,7 +134,7 @@ class Bm25Index:
     arguments can never silently re-rank an index somebody else built.
     """
 
-    __slots__ = ("_path", "_k1", "_b", "_cache", "_cache_stamp")
+    __slots__ = ("_b", "_cache", "_cache_stamp", "_k1", "_path")
 
     def __init__(
         self,
@@ -510,7 +510,7 @@ def _build_chunk(path: Path, index: int, data: object) -> Chunk:
             raise ValueError(f"'tags' must be an array of strings, got {tags!r}")
         modifiers = data["modifiers"]
         if not isinstance(modifiers, list):
-            raise ValueError(f"'modifiers' must be an array, got {modifiers!r}")
+            raise TypeError(f"'modifiers' must be an array, got {modifiers!r}")
         valid_until = validity["valid_until"]
         return Chunk(
             entity=EntityRef(entity["kind"], entity["slug"], entity["name"]),

@@ -41,10 +41,14 @@ def test_prints_one_compact_table_with_the_aggregate_and_the_tags(
         "Retrieval evaluation: 3 cases (2 answerable, 1 unanswerable)",
         f"Dataset: eval/dataset.jsonl (sha256 {'a' * 64})",
         "Hit@1: 0.500  Hit@3: 0.500",
+        "Recall@1: 0.500  Recall@3: 0.500",
         "MRR: 0.500",
         "Stale-retrieval rate: 0.000",
         "By tag:",
-        "  gems: 2 answerable, Hit@1: 0.500  Hit@3: 0.500, MRR 0.500, stale 0.000",
+        (
+            "  gems: 2 answerable, Hit@1: 0.500  Hit@3: 0.500, "
+            "Recall@1: 0.500  Recall@3: 0.500, MRR 0.500, stale 0.000"
+        ),
         f"Report: {EVAL_REPORT_PATH}",
     ]
 
@@ -92,4 +96,4 @@ def test_a_run_with_no_tags_omits_the_breakdown(capsys: pytest.CaptureFixture[st
 
     printed = capsys.readouterr().out
     assert "By tag:" not in printed
-    assert printed.count("\n") == 6
+    assert printed.count("\n") == 7

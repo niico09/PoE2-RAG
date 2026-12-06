@@ -71,6 +71,11 @@ class EvaluationContainer(Protocol):
         """Runner that evaluates retrieval against a dataset and writes its report."""
         ...
 
+    @property
+    def generation_evaluation(self) -> eval_cli.GenerationEvaluationRunner:
+        """Runner that answers the dataset through the full read path and judges the answers."""
+        ...
+
 
 def _default_container() -> CliContainer:
     """Build the production container on demand.
@@ -172,6 +177,28 @@ def _build_parser() -> tuple[argparse.ArgumentParser, argparse.ArgumentParser]:
         metavar="PATH",
         help="directory for the JSON report (default: data/eval/runs, or POE2_RAG_EVAL_RUNS_DIR)",
     )
+    evaluate.add_argument(
+        "--generation",
+        action="store_true",
+        help=(
+            "evaluate the whole read path, generation included, and judge the answers with the "
+            "OpenCode judge; needs the configured LLM provider and is never part of CI"
+        ),
+    )
+    evaluate.add_argument(
+        "--passes",
+        type=_positive_count,
+        default=1,
+        metavar="N",
+        help="with --generation: answer every case N times, since generation is not deterministic",
+    )
+    evaluate.add_argument(
+        "--limit",
+        type=_positive_count,
+        default=None,
+        metavar="N",
+        help="with --generation: evaluate only the first N cases, for a short run",
+    )
 
     return parser, ingest
 
@@ -194,6 +221,14 @@ def _k_values(raw: str) -> tuple[int, ...]:
         return require_ks(values)
     except InvalidMetricsError as exc:
         raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
+def _positive_count(raw: str) -> int:
+    """Parse a positive integer option such as `--passes 3`, or fail as a usage error."""
+    text = raw.strip()
+    if not text.isdigit() or int(text) < 1:
+        raise argparse.ArgumentTypeError(f"expected a positive integer, got {raw!r}")
+    return int(text)
 
 
 def _accepts_refresh(*, source: str, locator: str) -> bool:
@@ -223,6 +258,14 @@ def _dispatch(args: argparse.Namespace, container: CliContainer) -> None:
             question=args.question,
             patch=args.patch,
             ask=container.answer_question,
+        )
+    elif args.command == "eval" and args.generation:
+        eval_cli.run_generation(
+            dataset=args.dataset,
+            output_dir=args.output_dir,
+            passes=args.passes,
+            limit=args.limit,
+            evaluation=cast(EvaluationContainer, container).generation_evaluation,
         )
     elif args.command == "eval":
         # Same reason as poe2db above: only `eval` needs the evaluation runner, so the base protocol
@@ -261,6 +304,9 @@ def main(argv: Sequence[str] | None = None, *, container: CliContainer | None = 
         ingest_parser.error(
             "--refresh is only supported by the poe2db source and patch-notes URLs"
         )
+
+    if args.command == "eval" and not args.generation and (args.passes != 1 or args.limit):
+        parser.error("--passes and --limit only apply to eval --generation")
 
     try:
         runtime = container if container is not None else _default_container()
