@@ -1,0 +1,33 @@
+<!--
+  Hand-written structural fixture for the Poe2dbItemPageParser tests. It follows the item markup
+  used by poe2db unique pages: a non-gem item popup, itemHeader/itemName, Stats property rows,
+  implicitMod and explicitMod rows. Values are illustrative and no network is used by unit tests.
+  Game content (c) Grinding Gear Games; wiki-style text is CC BY-NC-SA 3.0
+  (https://poe2db.tw/us/General_disclaimer).
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head><title>Demigod's Promise - PoE2DB</title></head>
+<body>
+ <div class="newItemPopup item-popup--poe2">
+  <div class="itemHeader doubleLine">
+   <div class="itemName"><span class="lc">Demigod's Promise</span></div>
+   <div class="itemName typeLine"><span class="lc">Ornate Quiver</span></div>
+  </div>
+  <div class="content">
+   <div class="Stats">
+    <div class="property">Quality: <span class="colourDefault">+20%</span></div>
+    <div class="requirements">Requires: <span class="colourDefault">Level 64, 142 Dex</span></div>
+    <div class="separator"></div>
+    <div class="implicitMod"><span class="mod-value">+20</span> to maximum Life</div>
+    <div class="implicitMod"><span class="mod-value">10</span>% increased Elemental Resistances</div>
+    <div class="separator"></div>
+    <div class="explicitMod"><span class="mod-value">+45</span> to Dexterity</div>
+    <div class="explicitMod"><span class="mod-value">25</span>% increased Projectile Speed</div>
+    <div class="explicitMod">Adds <span class="mod-value">5</span> to <span class="mod-value">10</span> Physical Damage</div>
+    <div class="explicitMod">Bow Attacks fire an additional Arrow</div>
+   </div>
+  </div>
+ </div>
+</body>
+</html>
