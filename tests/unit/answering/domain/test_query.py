@@ -39,6 +39,10 @@ class SpyCatalog:
         self.calls += 1
         return self._wrapped.current_at(day)
 
+    def next_release(self, version: PatchVersion) -> PatchVersion | None:
+        self.calls += 1
+        return self._wrapped.next_release(version)
+
     def known(self) -> tuple[PatchVersion, ...]:
         self.calls += 1
         return self._wrapped.known()

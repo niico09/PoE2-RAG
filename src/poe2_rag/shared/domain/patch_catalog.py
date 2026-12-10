@@ -32,6 +32,15 @@ class PatchCatalog(Protocol):
         """
         ...
 
+    def next_release(self, version: PatchVersion) -> PatchVersion | None:
+        """Return the first release declared after `version`, or None when there is none.
+
+        Raise `InvalidPatchCatalogError` when `version` is not a `PatchVersion` or is not declared
+        by this catalog. `None` means only that the catalog declares nothing later, never that the
+        requested version is unknown.
+        """
+        ...
+
     def known(self) -> tuple[PatchVersion, ...]:
         """Return every known patch in ascending order, without duplicates."""
         ...
@@ -78,6 +87,19 @@ class InMemoryPatchCatalog:
                 f"the first known release is {first.version} on {first.released_on.isoformat()}"
             )
         return selected.version
+
+    def next_release(self, version: PatchVersion) -> PatchVersion | None:
+        if not isinstance(version, PatchVersion):
+            raise InvalidPatchCatalogError(f"version must be a PatchVersion, got {version!r}")
+        try:
+            position = self._known.index(version)
+        except ValueError as exc:
+            raise InvalidPatchCatalogError(
+                f"version {version} is not one of the known versions"
+            ) from exc
+        if position + 1 == len(self._known):
+            return None
+        return self._known[position + 1]
 
     def known(self) -> tuple[PatchVersion, ...]:
         return self._known

@@ -142,6 +142,28 @@ class TestCurrentAt:
             catalog("0.1.0", current="0.1.0").current_at(value)  # type: ignore[arg-type]
 
 
+class TestNextRelease:
+    def test_returns_the_exact_declared_successor(self) -> None:
+        patch_catalog = catalog("0.1.0", "0.1.1", "0.1.2")
+
+        assert patch_catalog.next_release(v("0.1.0")) == v("0.1.1")
+        assert patch_catalog.next_release(v("0.1.1")) == v("0.1.2")
+
+    def test_the_last_declared_release_has_no_successor(self) -> None:
+        patch_catalog = catalog("0.1.0", "0.1.1")
+
+        assert patch_catalog.next_release(v("0.1.1")) is None
+
+    def test_an_undeclared_version_is_rejected(self) -> None:
+        with pytest.raises(InvalidPatchCatalogError, match=r"0\.2\.0"):
+            catalog("0.1.0", "0.1.1").next_release(v("0.2.0"))
+
+    @pytest.mark.parametrize("value", ["0.1.0", None, (0, 1, 0)])
+    def test_rejects_a_non_version_argument(self, value: object) -> None:
+        with pytest.raises(InvalidPatchCatalogError, match="version"):
+            catalog("0.1.0", "0.1.1").next_release(value)  # type: ignore[arg-type]
+
+
 class TestInvariants:
     def test_rejects_an_empty_catalog(self) -> None:
         with pytest.raises(InvalidPatchCatalogError):

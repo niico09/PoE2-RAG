@@ -33,48 +33,57 @@ citation quotes it.
 `current_at(captured_on)`, where `captured_on` is `fetched_at` normalized to a UTC date. The page
 carries no patch version, so the capture time is the only evidence available; a naive `fetched_at` is
 rejected instead of guessing a timezone, and a capture older than the first known release raises
-`PatchNotReleasedError` rather than inventing an earlier patch.
+`PatchNotReleasedError` rather than inventing an earlier patch. `valid_until` is the next release
+the catalog declares after `valid_from`, so a snapshot describes one patch only; the range stays
+open only when the catalog declares no later release.
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from datetime import UTC, date, datetime
 from itertools import pairwise
-from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
-from bs4.element import NavigableString, PageElement, Tag
+from bs4.element import PageElement, Tag
 
-from poe2_rag.ingestion.application import RawDocument
-from poe2_rag.shared.domain import (
-    Chunk,
-    EntityRef,
-    Modifier,
-    ModifierKind,
-    PatchCatalog,
-    SourceRef,
-    Validity,
-    is_blank,
+from poe2_rag.ingestion.adapters.outbound.poe2db.modifiers import parse_modifiers
+from poe2_rag.ingestion.adapters.outbound.poe2db.page_text import (
+    MissingPageUrlError,
+    NaiveFetchedAtError,
+    Poe2dbParseError,
+    Poe2dbSourceTypeError,
+    capture_date,
+    clean_text,
+    describe,
+    document_soup,
+    inline,
+    modifier_lines,
+    nested_modifier_lines,
+    page_url,
+    property_lines,
+    slugify,
+    snapshot_validity,
 )
+from poe2_rag.ingestion.application import RawDocument
+from poe2_rag.shared.domain import Chunk, EntityRef, PatchCatalog, SourceRef
+
+__all__ = [
+    "DEFAULT_LEVEL_BLOCK_SIZE",
+    "EmptyGemPageError",
+    "InvalidLevelBlockSizeError",
+    "MissingPageUrlError",
+    "NaiveFetchedAtError",
+    "NotAGemPageError",
+    "Poe2dbGemPageParser",
+    "Poe2dbParseError",
+    "Poe2dbSourceTypeError",
+]
 
 _SOURCE_TYPE = "poe2db"
 _SUPPORT_MARKER = "support"
 _BASE_TAB_CLASS = "gemTabs"
-_PERCENT_MODIFIER = re.compile(
-    r"^(?:.*?)(\d+(?:\.\d+)?)% (increased|reduced|more|less) (.+)$"
-)
-_FLAT_MODIFIER = re.compile(r"^\+(\d+(?:\.\d+)?) (?:to )?(.+)$")
-_PERCENT_KINDS = {
-    "increased": ModifierKind.INCREASED,
-    "reduced": ModifierKind.REDUCED,
-    "more": ModifierKind.MORE,
-    "less": ModifierKind.LESS,
-}
-_PROPERTY_CLASSES = frozenset({"property", "requirements", "hybridProperty"})
 _MODIFIER_SECTIONS = frozenset({"explicit-modifiers", "implicit-modifiers"})
-_PUNCTUATION_SPACE = re.compile(r"\s+([,.;:])")
 _LEVEL_LABEL = re.compile(r"[0-9]{1,4}")
 """A level cell: at most four digits, which no gem level column exceeds and `int` always parses."""
 
@@ -82,24 +91,8 @@ DEFAULT_LEVEL_BLOCK_SIZE = 10
 """Rows per per-level block, the size the dense and rerank token windows allow (S4)."""
 
 
-class Poe2dbParseError(RuntimeError):
-    """Base class for every failure the poe2db gem-page parser owns."""
-
-
-class Poe2dbSourceTypeError(Poe2dbParseError):
-    """Raised when the document was fetched from a source this parser does not handle."""
-
-
 class NotAGemPageError(Poe2dbParseError):
     """Raised when the document is not a gem page (no gem block, name or type line)."""
-
-
-class MissingPageUrlError(Poe2dbParseError):
-    """Raised when the locator is not the absolute page URL `SourceRef` needs."""
-
-
-class NaiveFetchedAtError(Poe2dbParseError):
-    """Raised when the capture time has no timezone, so its UTC day cannot be known."""
 
 
 class EmptyGemPageError(Poe2dbParseError):
@@ -127,25 +120,22 @@ class Poe2dbGemPageParser:
         self._level_block_size = level_block_size
 
     def parse(self, raw: RawDocument) -> tuple[Chunk, ...]:
-        """Parse one gem page, valid from the patch current at the capture instant onwards (S4)."""
-        if raw.source_type != _SOURCE_TYPE:
-            raise Poe2dbSourceTypeError(
-                f"the parser handles {_SOURCE_TYPE!r}, got {raw.source_type!r}"
-            )
-        if is_blank(raw.content):
-            raise Poe2dbParseError("document is blank")
-        captured_on = _capture_date(raw.fetched_at)
-        url = _page_url(raw.locator)
+        """Parse one gem page for the patch current at capture, up to the next declared release."""
+        return self.parse_soup(raw, document_soup(raw))
 
-        soup = BeautifulSoup(raw.content, "html.parser")
+    def parse_soup(self, raw: RawDocument, soup: BeautifulSoup) -> tuple[Chunk, ...]:
+        """Parse an already validated and parsed gem document."""
+        captured_on = capture_date(raw.fetched_at)
+        url = page_url(raw.locator)
+
         popup = soup.find(class_="GemPopup")
         if not isinstance(popup, Tag):
             raise NotAGemPageError("no gem block found")
         name = _gem_name(popup)
         kind = _gem_kind(popup)
 
-        entity = EntityRef(kind, _slugify(name), name)
-        validity = Validity(self._catalog.current_at(captured_on))
+        entity = EntityRef(kind, slugify(name), name)
+        validity = snapshot_validity(self._catalog, captured_on)
         source = SourceRef(_SOURCE_TYPE, url, captured_on)
         sections = _sections(popup, name, self._level_block_size)
         if not _has_core_sections(sections):
@@ -158,32 +148,6 @@ class Poe2dbGemPageParser:
         )
 
 
-def _capture_date(fetched_at: datetime) -> date:
-    """Return the UTC day `fetched_at` fell on, rejecting a naive instant instead of guessing a zone.
-
-    A `datetime` without a timezone cannot be converted: assuming UTC or the machine's local zone
-    would move the capture across a release boundary and label the page with the wrong patch. The
-    exception includes the offset, which the fetcher asserts is present before it reaches here.
-    """
-    if fetched_at.tzinfo is None or fetched_at.utcoffset() is None:
-        raise NaiveFetchedAtError(
-            f"fetched_at must be timezone-aware, got {fetched_at!r}: "
-            "the capture day decides which patch the page is valid from"
-        )
-    return fetched_at.astimezone(UTC).date()
-
-
-def _page_url(locator: str) -> str:
-    """Return the page URL, rejecting a locator that cannot become a `SourceRef.url`."""
-    try:
-        parsed = urlparse(locator)
-    except ValueError as exc:
-        raise MissingPageUrlError(f"locator is not a URL: {locator!r}") from exc
-    if parsed.scheme not in ("http", "https") or not parsed.hostname:
-        raise MissingPageUrlError(f"locator must be an absolute http(s) URL, got {locator!r}")
-    return locator.strip()
-
-
 def _gem_name(popup: Tag) -> str:
     """Return the gem's own name, never the type line that follows it."""
     header = popup.find(class_="itemHeader")
@@ -193,7 +157,7 @@ def _gem_name(popup: Tag) -> str:
         classes = item_name.get("class") or ()
         if "typeLine" in classes:
             continue
-        name = _clean_text(_inline(item_name))
+        name = clean_text(inline(item_name))
         if name:
             return name
     raise NotAGemPageError("gem block has no name")
@@ -204,7 +168,7 @@ def _gem_kind(popup: Tag) -> str:
     type_line = popup.find(class_="typeLine")
     if not isinstance(type_line, Tag):
         raise NotAGemPageError("gem block has no type line")
-    text = _clean_text(_inline(type_line)).casefold()
+    text = clean_text(inline(type_line)).casefold()
     return "support_gem" if _SUPPORT_MARKER in text else "active_gem"
 
 
@@ -223,17 +187,17 @@ def _sections(
         properties.find(class_="secDescrText") if isinstance(properties, Tag) else None
     )
     if isinstance(description, Tag):
-        text = _clean_text(_inline(description))
+        text = clean_text(inline(description))
         if text:
-            sections.append(("description", _describe(name, "Description", text), (), ()))
+            sections.append(("description", describe(name, "Description", text), (), ()))
 
     if isinstance(properties, Tag):
-        lines = _property_lines(properties)
+        lines = property_lines(properties)
         if lines:
             sections.append(
                 (
                     "properties",
-                    _describe(name, "Properties", "\n".join(lines)),
+                    describe(name, "Properties", "\n".join(lines)),
                     _tags(properties),
                     (),
                 )
@@ -244,39 +208,25 @@ def _sections(
         sections.append(
             (
                 "implicit-modifiers",
-                _describe(name, "Implicit Modifiers", "\n".join(implicit)),
+                describe(name, "Implicit Modifiers", "\n".join(implicit)),
                 (),
-                _parse_modifiers(implicit),
+                parse_modifiers(implicit),
             )
         )
 
-    explicit = (
-        _modifier_lines(modifiers, "explicitMod") if isinstance(modifiers, Tag) else []
-    )
+    explicit = modifier_lines(modifiers, "explicitMod") if isinstance(modifiers, Tag) else []
     if explicit:
         sections.append(
             (
                 "explicit-modifiers",
-                _describe(name, "Explicit Modifiers", "\n".join(explicit)),
+                describe(name, "Explicit Modifiers", "\n".join(explicit)),
                 (),
-                _parse_modifiers(explicit),
+                parse_modifiers(explicit),
             )
         )
 
     sections.extend(_level_blocks(popup, name, level_block_size))
     return sections
-
-
-def _describe(name: str, label: str, body: str) -> str:
-    """Prefix `body` with the one line that names the gem and the part of its page it holds.
-
-    The dense embedder and the reranker score a chunk's text alone, so this line is what lets
-    `Fireball — Properties` answer a question about Fireball's cast time; the lexical index also
-    appends the gem name and the section to the text it indexes. `body` keeps the page's own
-    rendering, verbatim, because a citation quotes it, and a block that already carries its range
-    passes that range as `label` instead of adding a second line.
-    """
-    return f"{name} — {label}\n{body}"
 
 
 def _has_core_sections(sections: Sequence[tuple[str, str, tuple, tuple]]) -> bool:
@@ -293,7 +243,7 @@ def _implicit_modifiers(properties: Tag | None, modifiers: Tag | None) -> list[s
         if isinstance(block, Tag) and not any(block is seen for seen in blocks):
             blocks.append(block)
     lines = [
-        line for block in blocks for line in _nested_modifier_lines(block, "implicitMod")
+        line for block in blocks for line in nested_modifier_lines(block, "implicitMod")
     ]
     return list(dict.fromkeys(lines))
 
@@ -321,14 +271,14 @@ def _base_modifier_block(scope: Tag) -> Tag | None:
             sibling = _next_sibling_tag(sibling)
         return None
     for block in _direct_tags(scope, "Stats"):
-        if _modifier_lines(block, "explicitMod"):
+        if modifier_lines(block, "explicitMod"):
             return block
     return None
 
 
 def _tab_label(tab: Tag) -> str:
     """Return the gem tab header's own label (`Base`, `Cold-Infused`)."""
-    return _clean_text(_inline(tab))
+    return clean_text(inline(tab))
 
 
 def _next_sibling_tag(node: PageElement) -> PageElement | None:
@@ -336,18 +286,6 @@ def _next_sibling_tag(node: PageElement) -> PageElement | None:
         if isinstance(sibling, Tag):
             return sibling
     return None
-
-
-def _property_lines(block: Tag) -> list[str]:
-    """Render the property and requirement rows; separators and description are not properties."""
-    lines: list[str] = []
-    for child in block.find_all(recursive=False):
-        if not _classes(child) & _PROPERTY_CLASSES:
-            continue
-        text = _clean_text(_inline(child))
-        if text:
-            lines.append(text)
-    return lines
 
 
 def _tags(block: Tag) -> tuple[str, ...]:
@@ -362,67 +300,16 @@ def _tags(block: Tag) -> tuple[str, ...]:
             tags = tuple(
                 tag
                 for anchor in anchors
-                for tag in [_clean_text(_inline(anchor))]
+                for tag in [clean_text(inline(anchor))]
                 if tag
             )
             if tags:
                 return tags
-        text = _clean_text(_inline(child))
+        text = clean_text(inline(child))
         if ":" in text:
             return ()
         return tuple(tag.strip() for tag in text.split(",") if tag.strip())
     return ()
-
-
-def _modifier_lines(block: Tag, class_name: str) -> list[str]:
-    """Return the text of every direct modifier of `class_name` inside `block`."""
-    return [
-        text
-        for child in block.find_all(recursive=False)
-        if class_name in _classes(child)
-        for text in [_clean_text(_inline(child))]
-        if text
-    ]
-
-
-def _nested_modifier_lines(block: Tag | None, class_name: str) -> list[str]:
-    """Return the text of every nested modifier of `class_name` inside `block`."""
-    if not isinstance(block, Tag):
-        return []
-    return [
-        text
-        for tag in block.find_all(class_=class_name)
-        for text in [_clean_text(_inline(tag))]
-        if text
-    ]
-
-
-def _parse_modifiers(lines: Sequence[str]) -> tuple[Modifier, ...]:
-    """Map only the clean shapes to `Modifier`; a range keeps its text and stays out (D2)."""
-    parsed: list[Modifier] = []
-    for line in lines:
-        modifier = _parse_modifier(line)
-        if modifier is not None:
-            parsed.append(modifier)
-    return tuple(parsed)
-
-
-def _parse_modifier(line: str) -> Modifier | None:
-    percent = _PERCENT_MODIFIER.fullmatch(line)
-    if percent is not None:
-        return Modifier(
-            _stat(percent.group(3)),
-            float(percent.group(1)),
-            _PERCENT_KINDS[percent.group(2)],
-        )
-    flat = _FLAT_MODIFIER.fullmatch(line)
-    if flat is not None:
-        return Modifier(_stat(flat.group(2)), float(flat.group(1)), ModifierKind.FLAT)
-    return None
-
-
-def _stat(text: str) -> str:
-    return text.strip().rstrip(".")
 
 
 def _level_blocks(
@@ -434,7 +321,7 @@ def _level_blocks(
     series), zero-padded so the ids sort in table order, and its body is the table header plus its
     rows, exactly as the page renders them: a chunk is read alone by the embedder and the reranker,
     so a block that dropped the header would turn a column of numbers into unexplained values. Its
-    label is `levels 1–10`, which `_describe` turns into the same single context line the whole
+    label is `levels 1–10`, which `describe` turns into the same single context line the whole
     sections carry. Empty cells are kept so a value never slides under the wrong column header, and
     a table with a header but no data rows is no table of levels at all.
     """
@@ -453,7 +340,7 @@ def _level_blocks(
         blocks.append(
             (
                 section,
-                _describe(name, f"{prefix} {first}–{last}", "\n".join([header_line, *rendered])),
+                describe(name, f"{prefix} {first}–{last}", "\n".join([header_line, *rendered])),
                 (),
                 (),
             )
@@ -509,23 +396,7 @@ def _level_table(popup: Tag) -> tuple[list[str], list[list[str]]] | None:
 
 
 def _cell(cell: Tag) -> str:
-    return _clean_text(_inline(cell))
-
-
-def _inline(node: PageElement) -> str:
-    """Flatten inline markup, turning `<br>` into a space and adding no other separators."""
-    if isinstance(node, NavigableString):
-        return str(node)
-    if isinstance(node, Tag):
-        if node.name == "br":
-            return " "
-        return "".join(_inline(child) for child in node.children)
-    return ""
-
-
-def _clean_text(text: str) -> str:
-    """Collapse whitespace and drop the formatting space the browser does not show before `,`."""
-    return _PUNCTUATION_SPACE.sub(r"\1", " ".join(text.split()))
+    return clean_text(inline(cell))
 
 
 def _classes(tag: PageElement) -> set[str]:
@@ -541,8 +412,3 @@ def _direct_tags(scope: Tag, class_name: str | None = None) -> list[Tag]:
         for child in scope.find_all(recursive=False)
         if isinstance(child, Tag) and (class_name is None or class_name in _classes(child))
     ]
-
-
-def _slugify(text: str) -> str:
-    """Case-fold and replace non-alphanumeric runs with dashes, like the patch-notes parser."""
-    return re.sub(r"[^a-z0-9]+", "-", text.casefold()).strip("-")
