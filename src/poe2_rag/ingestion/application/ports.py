@@ -14,7 +14,7 @@ from datetime import datetime
 from typing import Protocol, runtime_checkable
 
 from poe2_rag.ingestion.application.errors import InvalidRawDocumentError
-from poe2_rag.shared.domain import Chunk, is_blank
+from poe2_rag.shared.domain import Chunk, is_absolute_http_url, is_blank
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,12 +25,16 @@ class RawDocument:
     path for a local snapshot. `source_type` names the kind of source, so a parser can decide
     whether it can handle the document. `fetched_at` is the moment the snapshot was captured, not
     the moment it was read: it becomes the citation date of every chunk parsed from this document.
+    `source_url` is the absolute address the content is really published at when that differs from
+    the locator: a saved snapshot's sidecar records it, and a parser prefers it over anything it can
+    recover from the document itself, because a redirect thread is not the reader's evidence.
     """
 
     locator: str
     content: str
     fetched_at: datetime
     source_type: str
+    source_url: str | None = None
 
     def __post_init__(self) -> None:
         if is_blank(self.locator):
@@ -41,6 +45,10 @@ class RawDocument:
             raise InvalidRawDocumentError(f"fetched_at must be a datetime, got {self.fetched_at!r}")
         if is_blank(self.source_type):
             raise InvalidRawDocumentError("source_type must be a non-blank string")
+        if self.source_url is not None and not is_absolute_http_url(self.source_url):
+            raise InvalidRawDocumentError(
+                f"source_url must be an absolute http(s) URL, got {self.source_url!r}"
+            )
 
 
 @runtime_checkable

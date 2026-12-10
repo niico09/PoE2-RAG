@@ -30,14 +30,56 @@ def write_snapshot(
     tmp_path: Path,
     content: str = "<html><h1>0.1.0 Patch Notes</h1></html>",
     captured_at: datetime = CAPTURED_AT,
+    extra_metadata: dict[str, object] | None = None,
 ) -> Path:
     path = tmp_path / "patch-notes-0.1.0.html"
     path.write_text(content, encoding="utf-8")
     os.utime(path, (DIFFERENT_MTIME, DIFFERENT_MTIME))
-    metadata_path(path).write_text(
-        json.dumps({"captured_at": captured_at.isoformat()}), encoding="utf-8"
-    )
+    metadata = {"captured_at": captured_at.isoformat(), **(extra_metadata or {})}
+    metadata_path(path).write_text(json.dumps(metadata), encoding="utf-8")
     return path
+
+
+class TestSidecarUrl:
+    """S1 (#32): the sidecar's `url` is the citation, and an unusable one fails loud."""
+
+    def test_a_sidecar_url_becomes_the_document_source_url(self, tmp_path: Path) -> None:
+        path = write_snapshot(
+            tmp_path,
+            extra_metadata={"url": "https://pathofexile2.com/community/post/683"},
+        )
+
+        raw = LocalFileFetcher().fetch(str(path))
+
+        assert raw.source_url == "https://pathofexile2.com/community/post/683"
+
+    def test_a_sidecar_without_url_leaves_it_unset(self, tmp_path: Path) -> None:
+        path = write_snapshot(tmp_path)
+
+        raw = LocalFileFetcher().fetch(str(path))
+
+        assert raw.source_url is None
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "post/683",
+            "",
+            "ftp://pathofexile2.com/community/post/683",
+            "https://exa mple.com/community/post/683",
+            42,
+        ],
+    )
+    def test_an_unusable_sidecar_url_is_a_specific_error(
+        self, tmp_path: Path, value: object
+    ) -> None:
+        path = write_snapshot(tmp_path, extra_metadata={"url": value})
+
+        with pytest.raises(LocalSnapshotError) as exc_info:
+            LocalFileFetcher().fetch(str(path))
+
+        assert "url" in str(exc_info.value)
+        assert metadata_path(path).name in str(exc_info.value)
 
 
 class TestFetch:
