@@ -83,6 +83,7 @@ from poe2_rag.evaluation.application import (
 from poe2_rag.ingestion.adapters.inbound.cli.ingest import IngestSourceRunner
 from poe2_rag.ingestion.adapters.outbound import patch_notes_parser
 from poe2_rag.ingestion.adapters.outbound.http import (
+    POE2DB_POLICY,
     HttpFetchError,
     HttpSourcePolicy,
     PathRule,
@@ -103,7 +104,7 @@ from poe2_rag.ingestion.adapters.outbound.patch_notes_parser import (
     PatchNotesParser,
 )
 from poe2_rag.ingestion.adapters.outbound.poe2db import (
-    Poe2dbGemPageParser,
+    Poe2dbPageParser,
     Poe2dbParseError,
 )
 from poe2_rag.ingestion.application import (
@@ -497,7 +498,7 @@ class Container:
             return existing
         runner = IngestSource(
             fetcher=self._poe2db_fetcher(refresh),
-            parser=Poe2dbGemPageParser(self.patch_catalog),
+            parser=Poe2dbPageParser(self.patch_catalog),
             repository=self.chunk_repository,
             catalog=self.patch_catalog,
         )
@@ -520,8 +521,9 @@ class Container:
         )
 
     def _poe2db_fetcher(self, refresh: bool) -> PoliteHttpFetcher:
-        """The polite fetcher restricted to poe2db gem pages, the policy it defaults to."""
+        """The polite fetcher restricted by the explicit, unchanged poe2db URL policy."""
         return PoliteHttpFetcher(
+            policy=POE2DB_POLICY,
             client=self._http_client(),
             cache_dir=self._config.raw_dir,
             contact=self._config.http_contact,
