@@ -1,0 +1,295 @@
+# Historical Early Access patch-notes threads, derived from the official listing:
+# https://www.pathofexile.com/forum/view-forum/2212 (pages 1-11).
+# Versions are ordered as PatchVersion orders them. Hotfix N, restart and maintenance
+# threads are not release rows. The listing typo 0.3.1.d is the single documented
+# exception: one extra dot before its one-letter suffix maps it to 0.3.1d.
+# 0.1.0 is an explicit evidence-backed gap, not a guessed thread id.
+
+[[unmapped]]
+version = "0.1.0"
+reason = "the listing holds only `0.1.0 Hotfix 1..8` threads; no base-release patch-notes thread exists"
+
+[[threads]]
+version = "0.1.0b"
+thread_id = 3606561
+title = "0.1.0b Patch Notes (restartless)"
+
+[[threads]]
+version = "0.1.0c"
+thread_id = 3611708
+title = "0.1.0c Patch Notes (restartless)"
+
+[[threads]]
+version = "0.1.0d"
+thread_id = 3621299
+title = "0.1.0d Patch Notes"
+
+[[threads]]
+version = "0.1.0e"
+thread_id = 3645467
+title = "0.1.0e Patch Notes"
+
+[[threads]]
+version = "0.1.0f"
+thread_id = 3686378
+title = "0.1.0f Patch Notes (restartless)"
+
+[[threads]]
+version = "0.1.1"
+thread_id = 3696353
+title = "0.1.1 Patch Notes"
+
+[[threads]]
+version = "0.1.1b"
+thread_id = 3707604
+title = "0.1.1b Patch Notes (restartless)"
+
+[[threads]]
+version = "0.1.1c"
+thread_id = 3717308
+title = "0.1.1c Patch Notes"
+
+[[threads]]
+version = "0.1.1d"
+thread_id = 3723866
+title = "0.1.1d Patch Notes"
+
+[[threads]]
+version = "0.1.1e"
+thread_id = 3729207
+title = "0.1.1e Patch Notes"
+
+[[threads]]
+version = "0.1.1f"
+thread_id = 3732259
+title = "0.1.1f Patch Notes"
+
+[[threads]]
+version = "0.1.1g"
+thread_id = 3738756
+title = "0.1.1g Patch Notes"
+
+[[threads]]
+version = "0.2.0"
+thread_id = 3740562
+title = "Content Update 0.2.0 -- Path of Exile 2: Dawn of the Hunt"
+
+[[threads]]
+version = "0.2.0b"
+thread_id = 3743395
+title = "0.2.0b Patch Notes"
+
+[[threads]]
+version = "0.2.0c"
+thread_id = 3746503
+title = "0.2.0c Patch Notes (restartless)"
+
+[[threads]]
+version = "0.2.0d"
+thread_id = 3748709
+title = "0.2.0d Patch Notes"
+
+[[threads]]
+version = "0.2.0e"
+thread_id = 3754474
+title = "0.2.0e Patch Notes"
+
+[[threads]]
+version = "0.2.0f"
+thread_id = 3762929
+title = "0.2.0f Patch Notes"
+
+[[threads]]
+version = "0.2.0g"
+thread_id = 3774660
+title = "0.2.0g Patch Notes (deployed)"
+
+[[threads]]
+version = "0.2.0h"
+thread_id = 3781189
+title = "0.2.0h Patch Notes"
+
+[[threads]]
+version = "0.2.1"
+thread_id = 3787044
+title = "0.2.1 Patch Notes"
+
+[[threads]]
+version = "0.2.1b"
+thread_id = 3811180
+title = "0.2.1b Patch Notes"
+
+[[threads]]
+version = "0.2.1c"
+thread_id = 3822192
+title = "0.2.1c Patch notes"
+
+[[threads]]
+version = "0.2.1d"
+thread_id = 3826548
+title = "0.2.1d Patch Notes"
+
+[[threads]]
+version = "0.2.1e"
+thread_id = 3828523
+title = "0.2.1e Patch Notes"
+
+[[threads]]
+version = "0.3.0"
+thread_id = 3826682
+title = "Content Update 0.3.0 — Path of Exile 2: The Third Edict"
+
+[[threads]]
+version = "0.3.0b"
+thread_id = 3840893
+title = "0.3.0b Patch Notes"
+
+[[threads]]
+version = "0.3.0c"
+thread_id = 3851277
+title = "0.3.0c Patch Notes"
+
+[[threads]]
+version = "0.3.1"
+thread_id = 3862213
+title = "0.3.1 Patch Notes"
+
+[[threads]]
+version = "0.3.1b"
+thread_id = 3865794
+title = "0.3.1b Patchnotes"
+
+[[threads]]
+version = "0.3.1c"
+thread_id = 3868957
+title = "0.3.1c Patch Notes"
+
+[[threads]]
+version = "0.3.1d"
+thread_id = 3870737
+title = "0.3.1.d Patch Notes"
+
+[[threads]]
+version = "0.3.1e"
+thread_id = 3883397
+title = "0.3.1e Patch Notes"
+
+[[threads]]
+version = "0.3.1f"
+thread_id = 3884455
+title = "0.3.1f Patch Notes"
+
+[[threads]]
+version = "0.4.0"
+thread_id = 3883495
+title = "Content Update 0.4.0 — Path of Exile 2: The Last of the Druids"
+
+[[threads]]
+version = "0.4.0b"
+thread_id = 3890041
+title = "0.4.0b Patch Notes"
+
+[[threads]]
+version = "0.4.0c"
+thread_id = 3893204
+title = "0.4.0c Patch Notes"
+
+[[threads]]
+version = "0.4.0d"
+thread_id = 3905934
+title = "0.4.0d Patch Notes"
+
+[[threads]]
+version = "0.4.0e"
+thread_id = 3911322
+title = "0.4.0e Patch Notes"
+
+[[threads]]
+version = "0.4.0f"
+thread_id = 3913352
+title = "0.4.0f Patch Notes"
+
+[[threads]]
+version = "0.4.0g"
+thread_id = 3914522
+title = "0.4.0g Patch Notes"
+
+[[threads]]
+version = "0.4.0h"
+thread_id = 3921116
+title = "0.4.0h Patch Notes"
+
+[[threads]]
+version = "0.4.0i"
+thread_id = 3924026
+title = "0.4.0i Patch Notes"
+
+[[threads]]
+version = "0.4.0j"
+thread_id = 3928891
+title = "0.4.0j Patch Notes"
+
+[[threads]]
+version = "0.4.0k"
+thread_id = 3930451
+title = "0.4.0k Patch Notes"
+
+[[threads]]
+version = "0.4.0l"
+thread_id = 3933290
+title = "0.4.0l Patch Notes"
+
+[[threads]]
+version = "0.5.0"
+thread_id = 3932540
+title = "Content Update 0.5.0 — Path of Exile 2: Return of the Ancients"
+
+[[threads]]
+version = "0.5.0b"
+thread_id = 3935437
+title = "0.5.0b Patch Notes"
+
+[[threads]]
+version = "0.5.1"
+thread_id = 3949197
+title = "0.5.1 Patch Notes"
+
+[[threads]]
+version = "0.5.2"
+thread_id = 3960375
+title = "0.5.2 Patch Notes"
+
+[[threads]]
+version = "0.5.3"
+thread_id = 3968601
+title = "0.5.3 Patch Notes"
+
+[[threads]]
+version = "0.5.4"
+thread_id = 3975218
+title = "0.5.4 Patch Notes"
+
+[[threads]]
+version = "0.5.4b"
+thread_id = 3980516
+title = "0.5.4b Patch Notes"
+
+[[threads]]
+version = "0.5.4c"
+thread_id = 3985152
+title = "0.5.4c Patch Notes"
+
+[[threads]]
+version = "0.5.4d"
+thread_id = 3987607
+title = "0.5.4d Patch Notes"
+
+[[threads]]
+version = "0.5.4e"
+thread_id = 3991222
+title = "0.5.4e Patch Notes (restartless)"
+
+[[threads]]
+version = "0.5.4f"
+thread_id = 3996513
+title = "0.5.4f Patch Notes"
