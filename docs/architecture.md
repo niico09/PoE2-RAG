@@ -97,7 +97,7 @@ El esquema actual del README tiene dos problemas de diseño:
 | `PatchVersion` | Value object | Versión `major.minor.patch` con hotfix opcional de una letra (`0.5.5e`), comparable (`0.5.5 < 0.5.5a < ... < 0.5.5z < 0.5.6`). Inmutable. Rechaza formatos inválidos: minúscula simple `a-z`, sin mayúsculas, sin dos letras, sin dígitos después de la letra y sin ceros a la izquierda. Un hotfix es una versión propia, nunca un alias de su parche base, porque cambia números de balance y D1 exige validez exacta. |
 | `Validity` | Value object | Rango `[valid_from, valid_until)`. `valid_until` vacío = vigente. Responde `is_valid_at(version)`. Invariante: `valid_from < valid_until`. |
 | `PatchRelease` | Value object | Un parche conocido y el día en que se publicó. El catálogo se construye con estas values, así que un parche conocido sin fecha no es representable y las fechas deben crecer estrictamente con las versiones. |
-| `PatchCatalog` | Puerto de dominio | Parches conocidos, cuál es el actual (`current()`, el puntero configurado) y cuál regía en una fecha (`current_at(day)`, la última publicación en o antes de ese día). Única fuente de verdad de "actual". |
+| `PatchCatalog` | Puerto de dominio | Parches conocidos, cuál es el actual (`current()`, el puntero configurado), cuál regía en una fecha (`current_at(day)`, la última publicación en o antes de ese día) y cuál es la primera versión declarada después de otra (`next_release(version)`). Esta última devuelve `None` solo cuando no hay una versión posterior; una versión no declarada o de otro tipo aborta con `InvalidPatchCatalogError`. Única fuente de verdad de "actual". |
 | `EntityRef` | Value object | Identidad estable de lo que describe el chunk: `kind` (gema, soporte, mecánica, ítem, notas de parche) + `slug`. |
 | `Modifier` | Value object | Modificador estructurado: `stat`, `value`, `kind` ∈ {`increased`, `reduced`, `more`, `less`, `added`, `flat`}. Resuelve D2 por estructura, no solo por búsqueda. |
 | `Chunk` | Entidad | Unidad indexable: `chunk_id`, `EntityRef`, `Validity`, `section`, `text`, `tags`, `modifiers`, `SourceRef`. |
@@ -128,6 +128,17 @@ el `chunk_id` como título del documento con la entidad en su contexto, pero nin
 metadatos llega al denso ni al reranker. Los bloques en que se parte una sección larga ya llevaban la
 suya con el rango o la parte (`Spark — levels 11–20`, `Patch 0.5.5 — Endgame Changes (part 2/3)`);
 nunca se emiten dos y el `chunk_id` no cambia.
+
+Cuando una sola línea supera el presupuesto —un `<li>` que el mirror trae como un párrafo de 7 000
+caracteres—, esa línea se corta en pedazos en un límite seguro: primero fin de oración, después el
+espacio entre palabras, y evitando las cláusulas con números mientras la ventana ofrezca otro
+límite, para que `+12% to Fire Resistance` siga siendo la unidad que una cita o una consulta de
+modificador necesita. Esa evitación es una preferencia, no una garantía: cuando todos los límites de
+la ventana caen dentro de una cláusula numerada gana la ventana, porque un pedazo por encima del
+presupuesto llega truncado al embedder y se pierde entero. Cada pedazo
+es un bloque propio con la línea de contexto y conserva el espacio de su final, así que los cuerpos
+concatenados reproducen la línea original carácter por carácter: no se pierde ni se duplica nada. Sin
+una línea sobredimensionada ese camino no se ejecuta y los `chunk_id` quedan byte a byte como estaban.
 
 ```json
 {
@@ -182,7 +193,7 @@ Cada etapa es un componente con su propio puerto: se pueden medir y reemplazar p
 
 ### 5.2 Flujo de `IngestSource`
 
-1. **Fetch:** el `SourceFetcher` devuelve un `RawDocument` con el contenido, el locator, la fecha de captura (en el snapshot local, la del sidecar de metadatos, nunca el mtime) y el tipo de fuente.
+1. **Fetch:** el `SourceFetcher` devuelve un `RawDocument` con el contenido, el locator, la fecha de captura (en el snapshot local, la del sidecar de metadatos, nunca el mtime), el tipo de fuente y, cuando la fuente la conoce, `source_url`, la dirección real donde el contenido se publicó.
 2. **Parse:** el `DocumentParser` del tipo de fuente devuelve los chunks del dominio, en orden de documento. El parser de notas de parche toma el título del `h1` de `topBar`, o `og:title` y luego `<title>` en los hilos de Content Update que no tienen `h1`. Lee solo el primer post de staff: usa el layout de noticia (`tr.newsPost > td > div.content`) en los Content Update, y `tr.staff` en los demás. Desempaqueta los contenedores que envuelven un encabezado, descarta el banner inicial, omite la tabla de contenidos y el encabezado de reporte, y fusiona las secciones que resuelven al mismo slug. Cada sección sale con su línea de contexto al frente (`Patch 0.5.5 — Ritual Changes`); un hilo de hotfix sin encabezados la usa con `Notes` como título.
 3. **Vigencia conocida:** un chunk cuyo `valid_from` no está en el `PatchCatalog` aborta la corrida con `UnknownPatchError`; no se descarta, porque un chunk fuera de la línea de tiempo haría que el corpus afirmara un parche que el sistema no reconoce (D1).
 4. **Identidad única:** si un documento produce dos chunks con el mismo `chunk_id`, `DuplicateChunkIdError` aborta antes de escribir; guardar el último dejaría el corpus en silencio con una sola sección.
@@ -228,12 +239,29 @@ URL cachea el hilo en `data/raw/patch_notes/` y toma `captured_at` de `fetched_a
 hilo desde su URL y desde una captura local produce los mismos `chunk_id`: el id lleva tipo de fuente,
 identidad, versión y sección, nunca la fecha de captura.
 
+La cita de una captura local no la decide el documento: su sidecar puede traer `url`, la dirección real
+donde las notas se publicaron, y el parser la usa cuando es una URL http(s) absoluta, porque desde la
+1.0.0 el hilo del foro solo redirige a `pathofexile2.com/community/post/<id>` y lo que un lector
+sigue es el post, no el redirect. Sin `url` el parser sigue derivando la cita del primer enlace
+`/forum/post-reply/<id>` o `/forum/view-thread/<id>` del documento, y un locator absoluto sigue
+ganándole a los dos. Un `url` presente que no sea http(s) absoluto aborta la ingesta con
+`LocalSnapshotError` en vez de caer al enlace viejo, que volvería a citar el redirect que ese campo
+existe para corregir. `captured_at` conserva su validación estricta: string ISO 8601, con zona
+horaria obligatoria.
+
 La vigencia de un snapshot sale de su fecha de captura: `PatchCatalog.current_at(fetched_at)` con
 `fetched_at` normalizado a fecha UTC, y un `fetched_at` sin zona se rechaza en vez de adivinar el huso
 horario. La página es el snapshot completo de su entidad, así que la supersesión del paso 6 aplica sin
 cambios: ingerir una página nueva cierra el rango anterior en el parche nuevo y elimina las secciones que la
 página ya no tiene en esa versión. Una captura cacheada conserva su `fetched_at`, así que reingerirla
 después de subir el parche la sigue fechando en el parche bajo el que se capturó.
+
+En poe2db el rango no queda abierto para siempre: el parser lo construye con `valid_from =
+current_at(captured_on)` y `valid_until = next_release(valid_from)`. Una captura de `0.5.5e` deja de
+ser válida en `1.0.0`, y solo una captura de la última versión declarada conserva `valid_until`
+vacío. Una página es el snapshot completo de su entidad, no un delta, así que afirmarla vigente hasta
+que otra captura la superseda servía gemas de `0.5.5e` en respuestas de `1.0.0`. `valid_until` no
+forma parte del `chunk_id`, así que cerrar el rango no renumera nada.
 
 ### 5.3 Flujo de `ReindexCorpus`
 
@@ -552,7 +580,7 @@ Una nota de parche **es su propia entidad**, no una transición aplicada a chunk
 - un `Chunk` por sección de primer nivel del hilo (`section` = slug del encabezado), o varios chunks numerados (`<slug>-NN`) si el texto supera el presupuesto de tokens; los hotfix sin encabezados forman una sección `notes`;
 - `Validity(valid_from=<parche detectado>, valid_until=None)`: un cambio es un hecho desde ese parche en adelante.
 
-El presupuesto por defecto es de 400 tokens estimados, porque `bge-base-en-v1.5` y `bge-reranker-base` leen 512 tokens como máximo; el valor se mide contra el tokenizador real en `tests/integration/test_patch_notes_chunk_budget_integration.py`, y el peor bloque real mide 326 tokens. Una sección que cabe conserva su `section` sin sufijo, así que su `chunk_id` se mantiene entre capturas. Una sección que no cabe se corta en líneas completas, nunca a mitad de frase, en bloques consecutivos cuyo `section` es `<slug>-NN` (relleno a al menos dos dígitos, por ejemplo `endgame-changes-01`); cada bloque repite la línea de contexto `Patch <versión> — <Encabezado> (part N/M)`, porque el embedder y el reranker leen el texto de un bloque solo.
+El presupuesto por defecto es de 400 tokens estimados, porque `bge-base-en-v1.5` y `bge-reranker-base` leen 512 tokens como máximo; el valor se mide contra el tokenizador real en `tests/integration/test_patch_notes_chunk_budget_integration.py`, y el peor bloque real mide 326 tokens. Una sección que cabe conserva su `section` sin sufijo, así que su `chunk_id` se mantiene entre capturas. Una sección que no cabe se corta en líneas completas en bloques consecutivos cuyo `section` es `<slug>-NN` (relleno a al menos dos dígitos, por ejemplo `endgame-changes-01`); una línea sola que supere el presupuesto se corta además en un límite seguro —fin de oración primero, después espacio entre palabras, evitando las cláusulas con números mientras haya otro límite; si no lo hay gana la ventana, para no truncar— y sus pedazos conservan el espacio final, así que los cuerpos concatenados reproducen la línea exacta; cada bloque repite la línea de contexto `Patch <versión> — <Encabezado> (part N/M)`, porque el embedder y el reranker leen el texto de un bloque solo.
 
 El slug de la entidad lleva la versión, así que dos notas de parches consecutivos son identidades distintas
 y la supersesión de §5.2 nunca cierra una nota con la siguiente.
