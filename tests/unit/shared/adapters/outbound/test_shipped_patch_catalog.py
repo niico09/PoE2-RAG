@@ -23,7 +23,7 @@ def v(raw: str) -> PatchVersion:
 
 
 def test_the_shipped_catalog_loads_with_its_current_patch(catalog: TomlPatchCatalog) -> None:
-    assert catalog.current() == v("0.5.5e")
+    assert catalog.current() == v("1.0.0")
 
 
 def test_the_shipped_catalog_lists_every_hotfix_version_in_order(
@@ -31,9 +31,9 @@ def test_the_shipped_catalog_lists_every_hotfix_version_in_order(
 ) -> None:
     known = catalog.known()
 
-    assert len(known) == 63
+    assert len(known) == 64
     assert known[0] == v("0.1.0")
-    assert known[-1] == v("0.5.5e")
+    assert known[-1] == v("1.0.0")
     assert list(known) == sorted(known)
     assert known[:7] == tuple(
         v(raw) for raw in ("0.1.0", "0.1.0b", "0.1.0c", "0.1.0d", "0.1.0e", "0.1.0f", "0.1.1")
@@ -53,6 +53,12 @@ def test_the_shipped_catalog_lists_every_hotfix_version_in_order(
         (date(2026, 10, 4), "0.5.5d"),
         (date(2026, 10, 5), "0.5.5e"),
         (date(2026, 11, 4), "0.5.5e"),
+        # 1.0.0 is dated by the Full Release launch day, not by the day its notes went up
+        # (2026-12-08): until the realms come back the live patch is still 0.5.5e.
+        (date(2026, 12, 8), "0.5.5e"),
+        (date(2026, 12, 10), "0.5.5e"),
+        (date(2026, 12, 11), "1.0.0"),
+        (date(2026, 12, 20), "1.0.0"),
     ],
 )
 def test_the_shipped_catalog_dates_a_snapshot_by_release_day(

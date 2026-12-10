@@ -15,8 +15,13 @@
 # "Content Update" announcement posted days before launch, so their date is the UTC day of their
 # first hotfix thread; 0.1.0 uses the Early Access launch day (2024-12-06). "Hotfix N" threads do
 # not change the version and are not listed.
+#
+# From 1.0.0 on, Grinding Gear Games publishes Path of Exile 2 patch notes on the new forum
+# (https://pathofexile2.com/community), not the Early Access forum, which now carries only a
+# redirect thread per release. 1.0.0 is dated with the Full Release launch day (2026-12-11): the
+# notes went up on 2026-12-08, but the patch is not current until the realms come back.
 
-current = "0.5.5e"
+current = "1.0.0"
 
 [[patches]]
 version = "0.1.0"
@@ -269,3 +274,7 @@ released_on = 2026-09-28
 [[patches]]
 version = "0.5.5e"
 released_on = 2026-10-05
+
+[[patches]]
+version = "1.0.0"
+released_on = 2026-12-11

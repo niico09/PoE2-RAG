@@ -202,6 +202,12 @@ descarga. La política de poe2db admite solo `https://poe2db.tw/us/<slug>`, y la
 `https://www.pathofexile.com/forum/view-thread/<id>`: cualquier otro host, esquema, puerto, query, fragmento
 o forma de path se rechaza con un mensaje propio antes de tocar la red.
 
+Desde la 1.0.0 el foro de Early Access dejó de alojar las notas: el hilo de cada release quedó como
+redirección a `https://pathofexile2.com/community/post/<id>`, y ese cuerpo lo sirve una SPA con auth, sin
+HTML estático ni JSON público. Para esas versiones la política del foro no aplica y la ingesta entra por la
+rama de snapshot local, transcrito al layout `tr.newsPost` que el parser ya soporta; el sidecar lleva
+`captured_at` y, además, la procedencia real (`url` oficial y `retrieved_via`) como campos propios.
+
 La fuente poe2db conserva además una diferencia de contenido: el parser elige `active_gem` o
 `support_gem` desde el type line de la página y produce `description`, `properties`, `implicit-modifiers`, `explicit-modifiers` y un bloque
 por cada tramo de 10 filas de la tabla de niveles (`levels-01-10`, `levels-11-20`, …), con el texto exacto
