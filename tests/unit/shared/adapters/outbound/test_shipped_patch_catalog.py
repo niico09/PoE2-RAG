@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import tomllib
 from datetime import date
 from pathlib import Path
 
 import pytest
 
 from poe2_rag.shared.adapters.outbound.toml_patch_catalog import TomlPatchCatalog
-from poe2_rag.shared.domain import PatchVersion
+from poe2_rag.shared.domain import (
+    InMemoryPatchCatalog,
+    PatchRelease,
+    PatchVersion,
+)
 
 SHIPPED_CATALOG = Path(__file__).parents[5] / "config" / "patches.toml"
 
@@ -16,6 +21,16 @@ SHIPPED_CATALOG = Path(__file__).parents[5] / "config" / "patches.toml"
 @pytest.fixture(scope="module")
 def catalog() -> TomlPatchCatalog:
     return TomlPatchCatalog(SHIPPED_CATALOG)
+
+
+@pytest.fixture(scope="module")
+def in_memory_catalog() -> InMemoryPatchCatalog:
+    data = tomllib.loads(SHIPPED_CATALOG.read_text(encoding="utf-8"))
+    releases = [
+        PatchRelease(PatchVersion.parse(entry["version"]), entry["released_on"])
+        for entry in data["patches"]
+    ]
+    return InMemoryPatchCatalog(releases, PatchVersion.parse(data["current"]))
 
 
 def v(raw: str) -> PatchVersion:
@@ -65,3 +80,24 @@ def test_the_shipped_catalog_dates_a_snapshot_by_release_day(
     catalog: TomlPatchCatalog, day: date, expected: str
 ) -> None:
     assert catalog.current_at(day) == v(expected)
+
+
+@pytest.mark.parametrize(
+    ("version", "expected"),
+    [
+        ("0.1.0", "0.1.0b"),
+        ("0.5.5d", "0.5.5e"),
+        ("0.5.5e", "1.0.0"),
+        ("1.0.0", None),
+    ],
+)
+def test_both_catalogs_return_the_same_shipped_successor(
+    catalog: TomlPatchCatalog,
+    in_memory_catalog: InMemoryPatchCatalog,
+    version: str,
+    expected: str | None,
+) -> None:
+    expected_version = None if expected is None else v(expected)
+
+    assert catalog.next_release(v(version)) == expected_version
+    assert in_memory_catalog.next_release(v(version)) == expected_version

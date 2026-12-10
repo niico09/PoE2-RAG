@@ -686,6 +686,36 @@ class TestLayoutRobustness:
 class TestValidityFromTheCaptureDate:
     """`valid_from` is the patch current at the capture instant, never the configured current one."""
 
+    def test_a_pre_1_0_0_snapshot_expires_at_1_0_0_without_changing_chunk_ids(self) -> None:
+        catalog = catalog_with(
+            ("0.5.5e", date(2026, 10, 5)),
+            ("1.0.0", date(2026, 12, 11)),
+        )
+
+        chunks = Poe2dbGemPageParser(catalog).parse(raw_document())
+
+        assert {chunk.validity.valid_from for chunk in chunks} == {PatchVersion.parse("0.5.5e")}
+        assert {chunk.validity.valid_until for chunk in chunks} == {PatchVersion.parse("1.0.0")}
+        assert all(not chunk.is_valid_at(PatchVersion.parse("1.0.0")) for chunk in chunks)
+        assert [chunk.chunk_id for chunk in chunks] == [
+            "poe2db:active_gem:spark@0.5.5e#description",
+            "poe2db:active_gem:spark@0.5.5e#properties",
+            "poe2db:active_gem:spark@0.5.5e#explicit-modifiers",
+            "poe2db:active_gem:spark@0.5.5e#levels-01-20",
+        ]
+
+    def test_a_snapshot_at_the_last_declared_release_stays_open(self) -> None:
+        catalog = catalog_with(
+            ("0.5.5e", date(2026, 10, 5)),
+            ("1.0.0", date(2026, 12, 11)),
+        )
+        captured_at = datetime(2026, 12, 11, 12, tzinfo=UTC)
+
+        chunks = Poe2dbGemPageParser(catalog).parse(raw_document(fetched_at=captured_at))
+
+        assert {chunk.validity.valid_from for chunk in chunks} == {PatchVersion.parse("1.0.0")}
+        assert all(chunk.validity.valid_until is None for chunk in chunks)
+
     def test_uses_the_patch_current_at_the_capture_instant(self) -> None:
         catalog = catalog_with(("0.1.0", date(2024, 12, 6)), ("0.1.1", date(2025, 1, 17)))
         parser = Poe2dbGemPageParser(catalog)
