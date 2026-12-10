@@ -46,6 +46,9 @@ class TomlPatchCatalog:
     def current_at(self, day: date) -> PatchVersion:
         return self._catalog.current_at(day)
 
+    def next_release(self, version: PatchVersion) -> PatchVersion | None:
+        return self._catalog.next_release(version)
+
     def known(self) -> tuple[PatchVersion, ...]:
         return self._catalog.known()
 
