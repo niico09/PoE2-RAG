@@ -54,7 +54,7 @@ from poe2_rag.ingestion.adapters.outbound.patch_notes_parser import (
     UnsupportedSourceTypeError,
 )
 from poe2_rag.ingestion.adapters.outbound.poe2db import (
-    Poe2dbGemPageParser,
+    Poe2dbPageParser,
     Poe2dbParseError,
 )
 from poe2_rag.ingestion.application import (
@@ -384,7 +384,7 @@ def test_poe2db_ingest_is_built_lazily_from_its_own_fetcher_and_parser(
     runner = cast(IngestSource, container.ingest_source(source="poe2db", refresh=False))
 
     assert isinstance(runner._fetcher, PoliteHttpFetcher)
-    assert isinstance(runner._parser, Poe2dbGemPageParser)
+    assert isinstance(runner._parser, Poe2dbPageParser)
     assert runner._repository is container.chunk_repository
     assert runner._catalog is container.patch_catalog
     assert runner is container.ingest_source(source="poe2db", refresh=False)
