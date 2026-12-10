@@ -31,14 +31,50 @@ def fixture(name: str) -> str:
 
 
 def make_raw(
-    name: str, locator: str | None = None, source_type: str = "patch_notes"
+    name: str,
+    locator: str | None = None,
+    source_type: str = "patch_notes",
+    source_url: str | None = None,
 ) -> RawDocument:
     return RawDocument(
         locator=locator if locator is not None else f"data/raw/{name}",
         content=fixture(name),
         fetched_at=CAPTURED_AT,
         source_type=source_type,
+        source_url=source_url,
     )
+
+
+_ONE_BULLET_THREAD = (
+    "<html><body><table><tr class='staff'>"
+    "<td class='title'><h1>0.5.5 Patch Notes</h1></td>"
+    "<td class='content-container'><div class='content'>"
+    "<h2>Trial of Chaos Improvements</h2><ul><li>{bullet}</li></ul>"
+    "</div></td></tr></table></body></html>"
+)
+
+
+def one_bullet_thread(bullet: str) -> RawDocument:
+    """Return a thread whose whole section is one bullet, the shape that truncates silently."""
+    return RawDocument(
+        locator="https://www.pathofexile.com/forum/view-thread/1234567",
+        content=_ONE_BULLET_THREAD.format(bullet=bullet),
+        fetched_at=CAPTURED_AT,
+        source_type="patch_notes",
+    )
+
+
+def oversized_bullet() -> str:
+    """Return one bullet of roughly 3 000 characters, with sentences and modifiers inside."""
+    prose = (
+        "Monsters in the Trial of Chaos now grant 20% increased item quantity while the trial "
+        "is active, and their damage scales with the number of rooms you have already cleared. "
+    )
+    modifiers = (
+        "The reward chest now always rolls at least one modifier from the pool, and the two "
+        "new bases gain +12% to Fire Resistance and Adds 5 to 10 Physical Damage. "
+    )
+    return (prose * 12 + modifiers * 6).strip()
 
 
 class TestProtocol:
@@ -156,6 +192,43 @@ class TestThreadUrl:
     def test_missing_thread_link_raises(self) -> None:
         with pytest.raises(ThreadUrlNotFoundError):
             PatchNotesParser().parse(make_raw("no_thread_link.html"))
+
+
+class TestSidecarCitationUrl:
+    """S1 (#32): a snapshot's sidecar supplies the citation URL when it is absolute http(s)."""
+
+    def test_a_sidecar_url_becomes_the_citation_url(self) -> None:
+        chunks = PatchNotesParser().parse(
+            make_raw(
+                "full_020_thread.html",
+                source_url="https://pathofexile2.com/community/post/683",
+            )
+        )
+
+        assert {chunk.source.url for chunk in chunks} == {
+            "https://pathofexile2.com/community/post/683"
+        }
+
+    def test_without_a_sidecar_url_the_document_scan_still_decides(self) -> None:
+        chunks = PatchNotesParser().parse(make_raw("full_020_thread.html"))
+
+        assert (
+            chunks[0].source.url
+            == "https://www.pathofexile.com/forum/view-thread/7654321"
+        )
+
+    def test_an_absolute_locator_still_wins_over_the_sidecar_url(self) -> None:
+        locator = "https://www.pathofexile.com/forum/view-thread/9999999"
+        chunks = PatchNotesParser().parse(
+            make_raw(
+                "full_020_thread.html",
+                locator=locator,
+                source_url="https://pathofexile2.com/community/post/683",
+            )
+        )
+
+        for chunk in chunks:
+            assert chunk.source.url == locator
 
 
 class TestBodyExtraction:
@@ -602,6 +675,61 @@ class TestTokenBudgetBlocks:
         assert [chunk.section for chunk in tight] == [
             f"trial-of-chaos-improvements-{index:0{width}d}"
             for index in range(1, len(tight) + 1)
+        ]
+
+    def test_one_oversized_bullet_is_split_into_chunks_that_fit(self) -> None:
+        """S2: one bullet past the window must not stay a single silently truncated block."""
+        chunks = PatchNotesParser(max_block_tokens=240).parse(
+            one_bullet_thread(oversized_bullet())
+        )
+
+        assert len(chunks) > 1
+        assert all(estimate_tokens(chunk.text) <= 240 for chunk in chunks)
+
+    def test_concatenating_the_split_bodies_reproduces_the_bullet(self) -> None:
+        """S2: the split drops nothing and duplicates nothing, so bodies join back exactly."""
+        bullet = oversized_bullet()
+        raw = one_bullet_thread(bullet)
+        (whole,) = PatchNotesParser(max_block_tokens=100_000).parse(raw)
+        chunks = PatchNotesParser(max_block_tokens=240).parse(raw)
+
+        # The renderer prefixes a list item with `- `, so the line being split is that marker plus
+        # the bullet text; nothing else may be added or lost.
+        assert body(whole) == f"- {bullet}"
+        assert "".join(body(chunk) for chunk in chunks) == body(whole)
+
+    def test_every_split_chunk_keeps_the_section_context_line(self) -> None:
+        """S2: a piece without the context line would be unsearchable for its own patch."""
+        chunks = PatchNotesParser(max_block_tokens=240).parse(
+            one_bullet_thread(oversized_bullet())
+        )
+        total = len(chunks)
+
+        assert [context_line(chunk) for chunk in chunks] == [
+            f"Patch 0.5.5 — Trial of Chaos Improvements (part {part}/{total})"
+            for part in range(1, total + 1)
+        ]
+
+    def test_the_split_never_breaks_a_modifier_or_its_numbers(self) -> None:
+        """S2: a cut inside `+12% to Fire Resistance` would leave the token unfindable."""
+        chunks = PatchNotesParser(max_block_tokens=240).parse(
+            one_bullet_thread(oversized_bullet())
+        )
+        bodies = [body(chunk) for chunk in chunks]
+        joined = "".join(bodies)
+
+        assert joined.count("+12% to Fire Resistance") == 6
+        assert joined.count("Adds 5 to 10 Physical Damage") == 6
+        assert joined.count("20% increased item quantity") == 12
+
+    def test_a_document_without_an_oversized_line_keeps_its_chunk_ids(self) -> None:
+        """S2: splitting is a new path only, so unchanged documents are never renumbered."""
+        chunks = PatchNotesParser().parse(make_raw("notes_only_thread.html"))
+
+        assert [chunk.chunk_id for chunk in chunks] == [
+            "patch_notes:patch_notes:0-5-5c@0.5.5c#notes-01",
+            "patch_notes:patch_notes:0-5-5c@0.5.5c#notes-02",
+            "patch_notes:patch_notes:0-5-5c@0.5.5c#notes-03",
         ]
 
     def test_an_invalid_budget_raises_a_specific_error(self) -> None:

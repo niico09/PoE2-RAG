@@ -29,7 +29,6 @@ import math
 import re
 from collections.abc import Iterable, Sequence
 from datetime import date
-from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
 from bs4.element import NavigableString, PageElement, Tag
@@ -42,6 +41,7 @@ from poe2_rag.shared.domain import (
     PatchVersion,
     SourceRef,
     Validity,
+    is_absolute_http_url,
     is_blank,
 )
 
@@ -259,9 +259,18 @@ def _extract_version(title: str) -> PatchVersion:
 
 
 def _extract_thread_url(raw: RawDocument, soup: BeautifulSoup) -> str:
-    """Return the absolute thread URL, preferring an absolute locator."""
-    if _is_absolute_http_url(raw.locator):
+    """Return the citation URL, in order of authority.
+
+    An absolute `locator` is the address the content was actually fetched from, so it wins. Next
+    comes the snapshot's own `source_url`: from 1.0.0 on the forum thread is only a redirect to
+    `pathofexile2.com/community/post/<id>`, which is where a reader has to go, and only the sidecar
+    knows it. The document's own links are the last resort, kept so every capture without a sidecar
+    record still cites the thread it came from.
+    """
+    if is_absolute_http_url(raw.locator):
         return raw.locator.strip()
+    if raw.source_url is not None:
+        return raw.source_url.strip()
 
     for pattern in (r"/forum/post-reply/(\d+)", r"/forum/view-thread/(\d+)"):
         for link in soup.find_all("a", href=True):
@@ -414,9 +423,10 @@ def _section_chunks(
     A section that fits keeps its own id, so an unchanged section keeps its `chunk_id` across
     captures. Every chunk opens with the same context line, and that line counts toward the budget,
     so a section only keeps its id when its text and the line fit together. A section that does not
-    fit is cut at line boundaries, never mid-sentence, into blocks that keep the line with their part
-    counters: the embedder and the reranker see one block's text alone, so a block without it would
-    be unsearchable.
+    fit is cut into blocks that keep the line with their part counters: first at line boundaries and,
+    when one line alone is past the budget, at a safe sentence or word boundary inside that line. The
+    embedder and the reranker see one block's text alone, so a block without the line would be
+    unsearchable.
     """
     context = _context_line(entity.name, heading)
     whole = f"{context}\n{text}"
@@ -439,20 +449,41 @@ def _pack_blocks(
     """Group consecutive lines into blocks that fit the budget, each with its context line.
 
     `prefix` is the context line `_context_line` builds, without its counters (`Patch 0.5.5 — Endgame
-    Changes`), so every block starts with `prefix (part N/M)`. The number of blocks is only known
-    once the grouping is done, so the grouping reserves the widest counter it could need plus the one
-    token the newline joining the context line to the body can add; a real counter is never wider and
-    the join never costs more, so every block stays inside the budget. A single line wider than the
-    budget still becomes its own block: cutting a sentence would break the citation.
+    Changes`), so every block starts with `prefix (part N/M)`. The number of blocks is not known
+    before the grouping, and a split line becomes several blocks, so the reserve is computed from the
+    pieces the split produced and recomputed while that widens the counter: a real counter is never
+    wider than the reserved one and the join never costs more, so every block stays inside the budget.
+    A line wider than the budget is split at a safe boundary and every piece becomes its own block:
+    one unsplittable line would reach the embedder as a silently truncated chunk (S2).
     """
     width = len(str(len(lines)))
-    widest = 10**width - 1
-    reserve = estimate_tokens(f"{prefix} (part {widest}/{widest})") + 1
-    limit = max(1, max_block_tokens - reserve)
+    pieces: list[list[str]] = [[line] for line in lines]
+    limit = 1
+    # The split can push the block count past the counter width it was reserved at, so the grouping
+    # budget is recomputed until the width stops growing; each round can only widen it, so this ends.
+    for _ in range(4):
+        widest = 10**width - 1
+        reserve = estimate_tokens(f"{prefix} (part {widest}/{widest})") + 1
+        limit = max(1, max_block_tokens - reserve)
+        pieces = [
+            _split_oversized_line(line, limit) if estimate_tokens(line) > limit else [line]
+            for line in lines
+        ]
+        needed = len(str(sum(len(line_pieces) for line_pieces in pieces)))
+        if needed == width:
+            break
+        width = needed
 
     groups: list[list[str]] = []
     current: list[str] = []
-    for line in lines:
+    for line_pieces in pieces:
+        if len(line_pieces) > 1:
+            if current:
+                groups.append(current)
+                current = []
+            groups.extend([piece] for piece in line_pieces)
+            continue
+        line = line_pieces[0]
         candidate = [*current, line]
         if current and estimate_tokens("\n".join(candidate)) > limit:
             groups.append(current)
@@ -467,6 +498,94 @@ def _pack_blocks(
         "\n".join([f"{prefix} (part {part}/{total})", *group])
         for part, group in enumerate(groups, 1)
     ]
+
+
+_SENTENCE_ENDINGS = ".!?;:"
+_DIGIT = re.compile(r"\d")
+_TOKEN = re.compile(r"\S+")
+_CLAUSE_END = ".!?;:,"
+
+
+def _split_oversized_line(line: str, limit: int) -> list[str]:
+    """Cut one line that cannot fit the budget into consecutive pieces that each fit it.
+
+    The pieces keep the whitespace at their end, so the bodies of the blocks built from one line
+    concatenate, with nothing between them, back into that line: the reader loses no character and
+    sees nothing twice. Every cut sits at whitespace, so no token is ever torn. A cut inside a
+    numbered clause is avoided while the window offers any other boundary, so a modifier such as
+    `+12% to Fire Resistance` normally survives whole; when every boundary the window offers falls
+    inside one of those clauses the window wins, because a piece past the budget reaches the
+    embedder truncated and is lost entirely.
+    """
+    pieces: list[str] = []
+    rest = line
+    while estimate_tokens(rest) > limit:
+        cut = _split_point(rest, limit)
+        pieces.append(rest[:cut])
+        rest = rest[cut:]
+    pieces.append(rest)
+    return pieces
+
+
+def _split_point(text: str, limit: int) -> int:
+    """Return the index where `text` can be cut so that its prefix fits the budget.
+
+    The scan starts at the widest prefix the character estimate allows and walks left, so it finds
+    the largest usable cut. A cut that ends a sentence is preferred, but only when it keeps at least
+    half of that window: prose already breathes there, and a sentence ending far below the budget
+    would waste most of every block. Cuts inside a numbered clause are skipped while any other
+    exists, because that clause is where a modifier lives. When nothing else qualifies, the window
+    wins over that preference, since a piece past the budget reaches the embedder truncated and is
+    lost entirely; with no whitespace at all the cut falls at the widest index that fits, so the
+    caller always makes progress.
+    """
+    upper = min(len(text) - 1, max(1, int(limit * _CHARS_PER_TOKEN)))
+    spans = _numeric_spans(text)
+    word_cut = 0
+    for index in range(upper, 0, -1):
+        if not text[index - 1].isspace() or estimate_tokens(text[:index]) > limit:
+            continue
+        if _inside_spans(spans, index):
+            continue
+        if index * 2 >= upper and text[:index].rstrip()[-1:] in _SENTENCE_ENDINGS:
+            return index
+        if not word_cut:
+            word_cut = index
+    if word_cut:
+        return word_cut
+    for index in range(upper, 0, -1):
+        if text[index - 1].isspace() and estimate_tokens(text[:index]) <= limit:
+            return index
+    return upper
+
+
+def _numeric_spans(text: str) -> list[tuple[int, int]]:
+    """Return the character ranges of the clauses that hold a number.
+
+    A clause runs between punctuation marks, so `gain +12% to Fire Resistance and Adds 5 to 10
+    Physical Damage.` is one clause while `while the trial is active,` is another. A cut inside a
+    numbered clause would separate a modifier from the words that make it one, and the reader
+    searching that modifier would no longer find it in a single chunk.
+    """
+    spans: list[tuple[int, int]] = []
+    start = 0
+    has_digit = False
+    for match in _TOKEN.finditer(text):
+        if _DIGIT.search(match.group(0)):
+            has_digit = True
+        if match.group(0)[-1] in _CLAUSE_END:
+            if has_digit:
+                spans.append((start, match.end()))
+            start = match.end()
+            has_digit = False
+    if has_digit:
+        spans.append((start, len(text)))
+    return spans
+
+
+def _inside_spans(spans: Sequence[tuple[int, int]], index: int) -> bool:
+    """True when the boundary at `index` falls strictly inside one of `spans`."""
+    return any(start < index < end for start, end in spans)
 
 
 def _notes_nodes(body: Tag, title: str) -> tuple[list[PageElement], str | None]:
@@ -690,12 +809,3 @@ def _slugify(text: str) -> str:
 def _normalize_text(text: str) -> str:
     """Collapse whitespace to a single space and trim."""
     return " ".join(text.split())
-
-
-def _is_absolute_http_url(value: str) -> bool:
-    """Return True when `value` is an absolute http(s) URL."""
-    try:
-        parts = urlparse(value)
-    except ValueError:
-        return False
-    return parts.scheme in {"http", "https"} and bool(parts.netloc)
