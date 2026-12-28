@@ -3,7 +3,7 @@
 A modular RAG pipeline built for the problems of a domain with dense technical data, lexical ambiguity (*more* vs. *increased* damage) and frequent obsolescence caused by the continuous balance patches of *Path of Exile 2*.
 
 > **Status:** in implementation, with the MVP CLI working. The shared domain model, the patch catalog, the `AnswerQuestion` use case and its query ports, the first ingestion slice (`IngestSource`, JSON repository, local snapshot fetcher and patch-notes parser), the polite HTTP fetcher and the poe2db adapter (local cache, `robots.txt`, request pacing and gem page parser), the BM25 lexical index (`ReindexCorpus`, own tokenizer and a persisted JSON index), the dense index (local `bge-base-en-v1.5` embedder over embedded Chroma), the cross-encoder reranker, generation with native citations, the configuration (`AppConfig`), the composition root (`bootstrap.py`) and the `ingest`, `ask` and `eval` commands all exist with tests. Patch-notes ingestion accepts the official thread by URL or a local snapshot: the HTTP fetcher applies a closed per-host policy and caches the thread under `data/raw/patch_notes/`. `eval` measures retrieval (Hit@K, Recall@K, MRR and the stale-retrieval rate) at no API cost, and `eval --generation` measures the whole read path with deterministic rates and an OpenCode judge. Read queries can be traced with OpenTelemetry and inspected in a local Phoenix. Not yet: the poe2wiki.net adapter.
-> The full design is in [`docs/architecture.md`](docs/architecture.md) and the decisions in [`docs/adr/`](docs/adr/).
+> The full design is in [`docs/architecture.md`](docs/architecture.md) and the decisions in [`docs/adr/`](docs/adr/). The durable rules are in [`docs/design-principles.md`](docs/design-principles.md), the measurable goals in [`docs/project-goals.md`](docs/project-goals.md) and the change playbook in [`docs/empirical-research.md`](docs/empirical-research.md).
 
 ---
 
@@ -199,10 +199,13 @@ poe2-rag/
 │   ├── dataset.example.jsonl  # Fourteen cases against the fixtures; the real one (dataset.jsonl) is not committed
 │   └── README.md              # Dataset format and metric definitions
 ├── docs/
-│   ├── architecture.md      # System design
-│   ├── observability.md     # Tracing, Phoenix and span attributes
-│   ├── examples/            # Example evaluation reports (ids and metrics only)
-│   └── adr/                 # Architecture decision records
+│   ├── architecture.md       # System design
+│   ├── design-principles.md  # Durable decision-making principles
+│   ├── project-goals.md      # Project goal and measurable goals per subsystem
+│   ├── empirical-research.md # Measure-first playbook for pipeline changes
+│   ├── observability.md      # Tracing, Phoenix and span attributes
+│   ├── examples/             # Example evaluation reports (ids and metrics only)
+│   └── adr/                  # Architecture decision records
 ├── src/poe2_rag/
 │   ├── shared/
 │   │   ├── domain/          # PatchVersion, Validity, PatchCatalog, Chunk, Modifier, ...
