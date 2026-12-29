@@ -10,7 +10,8 @@ Two real reports from one run of `poe2-rag eval` against the committed golden se
 
 They show the report schema and the kind of numbers a run produces. They contain chunk ids and metrics only:
 the generated answers and the judge rationales were removed from the generation report. Real runs write
-their reports under `data/eval/runs/`, which is gitignored.
+their reports under `data/eval/runs/`, which is gitignored. How to read these reports, isolate a failing
+subsystem and compare runs is in [`../empirical-research.md`](../empirical-research.md).
 
 Headline numbers of this run (14 cases: 11 answerable, 3 unanswerable; generator and judge
 `opencode-go/deepseek-v4.1-flash`, one pass):
